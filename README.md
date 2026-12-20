@@ -1,5 +1,7 @@
 # T3 Code for Pebble
 
+> Unofficial. Not made by or affiliated with the T3 Code team.
+
 A watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that shows your T3 Code threads and lets you answer them.
 
 - **Thread list**: threads that need you come first, then running ones, then the most recent. Each row shows its state (working, needs you, done, failed) and how long ago it changed. The list refreshes every 10 s while the app is open. The watch buzzes when a thread finishes (one pulse) or starts waiting on you (two pulses).
@@ -45,3 +47,11 @@ MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash /mnt/c/Projects/t3-pebble/tools/e
 ```
 
 The emulator can't inject touches or dictation, so test those on the watch.
+
+## Security
+
+A paired watch can send prompts to your agents, which run on your computer with whatever access their threads have. Keep the pairing code private. If you lose the phone, revoke the "Pebble" session with `t3 auth session revoke`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
