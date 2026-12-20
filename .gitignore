@@ -1,0 +1,5 @@
+watch/build/
+node_modules/
+*.pbw
+.lock-waf*
+builds/

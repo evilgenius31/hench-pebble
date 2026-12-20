@@ -1,0 +1,41 @@
+{
+  "name": "t3-pebble",
+  "author": "evilgenius31",
+  "version": "0.1.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "T3 Code",
+    "uuid": "afc5db29-d0af-4750-a26a-e8e43d2d41f1",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "emery",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "messageKeys": [
+      "Cmd",
+      "Index",
+      "Count",
+      "Id",
+      "Title",
+      "State",
+      "Pending",
+      "Ago",
+      "Text",
+      "Vibe"
+    ],
+    "resources": {
+      "media": []
+    }
+  }
+}

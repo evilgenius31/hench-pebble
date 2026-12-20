@@ -1,0 +1,224 @@
+// Phone side of T3 for Pebble: pairing, polling thread status, and relaying commands.
+var T3 = require('./t3');
+var configPage = require('./config');
+
+var CMD = {
+  // watch -> phone
+  LIST: 1, DETAIL: 2, SEND: 3, APPROVE: 4, DENY: 5, STOP: 6,
+  // phone -> watch
+  LIST_BEGIN: 10, ITEM: 11, LIST_END: 12, DETAIL_REPLY: 13, RESULT: 14, ERROR: 15
+};
+var MAX_THREADS = 20;
+var POLL_MS = 10000;
+var DETAIL_BYTES = 1800;
+
+var client = null;
+var threads = {};          // id -> last thread summary from listThreads
+var lastSent = '';         // serialized list last pushed to the watch
+var prevStates = null;     // id -> state, to buzz on transitions
+var pollTimer = null;
+
+function settings() {
+  return {
+    url: localStorage.getItem('t3_url') || '',
+    token: localStorage.getItem('t3_token') || '',
+    expiresAt: parseInt(localStorage.getItem('t3_expires') || '0', 10)
+  };
+}
+
+function makeClient() {
+  var s = settings();
+  client = s.url && s.token ? new T3({ url: s.url, token: s.token }) : null;
+  return client;
+}
+
+// --- AppMessage queue: one message in flight, each waits for the watch's ack. ---
+var queue = [];
+var sending = false;
+function send(msg) {
+  queue.push({ msg: msg, tries: 0 });
+  pump();
+}
+function pump() {
+  if (sending || !queue.length) return;
+  sending = true;
+  var item = queue[0];
+  Pebble.sendAppMessage(item.msg, function () {
+    queue.shift();
+    sending = false;
+    pump();
+  }, function () {
+    sending = false;
+    if (++item.tries >= 3) queue.shift();
+    setTimeout(pump, 200);
+  });
+}
+
+function showError(text) {
+  send({ Cmd: CMD.ERROR, Text: text });
+}
+
+function needClient() {
+  if (client || makeClient()) return true;
+  showError('Open the T3 app settings on your phone and pair with T3 Code.');
+  return false;
+}
+
+function handleAuthError(err) {
+  if (err && err.auth) {
+    localStorage.removeItem('t3_token');
+    client = null;
+  }
+  showError(err ? err.message : 'Unknown error');
+}
+
+// --- thread list ---
+function refreshList(force) {
+  if (!needClient()) return;
+  client.listThreads(MAX_THREADS, function (err, list) {
+    if (err) return handleAuthError(err);
+    var now = Date.now();
+    var vibe = 0;
+    threads = {};
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      threads[t.id] = t;
+      if (prevStates && prevStates[t.id] !== undefined && prevStates[t.id] !== t.state) {
+        if (t.state === T3.STATE.waiting) vibe = 2;
+        else if ((t.state === T3.STATE.done || t.state === T3.STATE.failed) &&
+                 prevStates[t.id] === T3.STATE.working && vibe < 1) vibe = 1;
+      }
+    }
+    prevStates = {};
+    for (var j = 0; j < list.length; j++) prevStates[list[j].id] = list[j].state;
+
+    var key = JSON.stringify(list.map(function (t) { return [t.id, t.title, t.state, t.pending]; }));
+    if (!force && key === lastSent && !vibe) return;
+    lastSent = key;
+    send({ Cmd: CMD.LIST_BEGIN, Count: list.length });
+    for (var k = 0; k < list.length; k++) {
+      var th = list[k];
+      send({
+        Cmd: CMD.ITEM, Index: k, Id: th.id,
+        Title: T3.truncateUtf8(T3.watchText(th.title, 80), 63),
+        State: th.state, Pending: th.pending,
+        Ago: Math.max(0, Math.round((now - th.updatedAt) / 1000))
+      });
+    }
+    send({ Cmd: CMD.LIST_END, Count: list.length, Vibe: vibe });
+  });
+}
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(function () { refreshList(false); }, POLL_MS);
+}
+function stopPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
+}
+
+// --- thread detail ---
+function sendDetail(id) {
+  if (!needClient()) return;
+  client.threadDetail(id, function (err, d) {
+    if (err) return handleAuthError(err);
+    var t = threads[id] || {};
+    var text = T3.watchText(d.text, DETAIL_BYTES) || '(No reply yet)';
+    if (d.role === 'user') text = 'You: ' + text;
+    send({
+      Cmd: CMD.DETAIL_REPLY, Id: id,
+      Title: T3.truncateUtf8(T3.watchText(d.title || t.title || '', 80), 63),
+      State: t.state || 0, Pending: t.pending || 0, Text: text
+    });
+  });
+}
+
+// --- commands ---
+function result(ok, text) {
+  send({ Cmd: CMD.RESULT, State: ok ? 1 : 0, Text: text });
+  if (ok) setTimeout(function () { refreshList(true); }, 1500);
+}
+
+function runCommand(cmd, id, text) {
+  if (!needClient()) return;
+  var t = threads[id] || {};
+  var done = function (okText) {
+    return function (err) {
+      if (err) {
+        if (err.auth) handleAuthError(err);
+        return result(false, err.message);
+      }
+      result(true, okText);
+    };
+  };
+  if (cmd === CMD.SEND) {
+    if (!text) return result(false, 'Nothing to send');
+    var busy = t.state === T3.STATE.working;
+    client.sendMessage(id, text, busy, done(busy ? 'Queued' : 'Sent'));
+  } else if (cmd === CMD.APPROVE || cmd === CMD.DENY) {
+    if (!t.requestId || t.pending !== 1) return result(false, 'Nothing to approve');
+    client.respond(id, t.requestId, cmd === CMD.APPROVE ? 'accept' : 'decline',
+      done(cmd === CMD.APPROVE ? 'Approved' : 'Denied'));
+  } else if (cmd === CMD.STOP) {
+    client.stop(id, done('Stopping'));
+  }
+}
+
+Pebble.addEventListener('ready', function () {
+  makeClient();
+  refreshList(true);
+  startPolling();
+});
+
+Pebble.addEventListener('appmessage', function (e) {
+  var p = e.payload || {};
+  switch (p.Cmd) {
+    case CMD.LIST: refreshList(true); break;
+    case CMD.DETAIL: sendDetail(p.Id); break;
+    case CMD.SEND: case CMD.APPROVE: case CMD.DENY: case CMD.STOP:
+      runCommand(p.Cmd, p.Id, p.Text);
+      break;
+  }
+});
+
+// --- settings page: server URL + pairing code ---
+Pebble.addEventListener('showConfiguration', function () {
+  var s = settings();
+  Pebble.openURL(configPage.url({
+    url: s.url,
+    paired: !!s.token,
+    expires: s.expiresAt ? new Date(s.expiresAt).toDateString() : ''
+  }));
+});
+
+Pebble.addEventListener('webviewclosed', function (e) {
+  if (!e || !e.response) return;
+  var data;
+  try { data = JSON.parse(decodeURIComponent(e.response)); } catch (x) {
+    try { data = JSON.parse(e.response); } catch (y) { return; }
+  }
+  if (data.unpair) {
+    localStorage.removeItem('t3_token');
+    localStorage.removeItem('t3_expires');
+    client = null;
+    return showError('Unpaired. Open settings to pair again.');
+  }
+  var parsed = T3.parsePairing(data.code || '');
+  var url = T3.normalizeUrl(data.url || parsed.url);
+  if (!url) return showError('Enter your T3 Code server address in settings.');
+  localStorage.setItem('t3_url', url);
+  if (!parsed.code) {
+    makeClient();
+    return refreshList(true);
+  }
+  var c = new T3({ url: url });
+  c.pair(parsed.code, 'Pebble', function (err, res) {
+    if (err) return showError(err.message);
+    localStorage.setItem('t3_token', res.token);
+    localStorage.setItem('t3_expires', String(res.expiresAt || 0));
+    makeClient();
+    lastSent = '';
+    result(true, 'Paired with T3 Code');
+  });
+});

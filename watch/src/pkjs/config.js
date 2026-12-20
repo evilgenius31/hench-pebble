@@ -1,0 +1,48 @@
+// Settings page, served as a data: URI so the app needs no web host.
+
+function pageScript() {
+  var params = {};
+  location.search.slice(1).split('&').forEach(function (kv) {
+    var i = kv.indexOf('=');
+    if (i > 0) params[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
+  });
+  var returnTo = params.return_to || 'pebblejs://close#';
+  var $ = function (id) { return document.getElementById(id); };
+  $('url').value = STATE.url || '';
+  $('status').textContent = STATE.paired
+    ? 'Paired.' + (STATE.expires ? ' Pairing lasts until ' + STATE.expires + '.' : '')
+    : 'Not paired yet.';
+  $('unpair').style.display = STATE.paired ? '' : 'none';
+
+  function close(response) {
+    location.href = returnTo + encodeURIComponent(JSON.stringify(response));
+  }
+  $('save').onclick = function () {
+    close({ url: $('url').value.trim(), code: $('code').value.trim() });
+  };
+  $('unpair').onclick = function () { close({ unpair: true }); };
+}
+
+exports.url = function (state) {
+  var html = '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>T3 Code for Pebble</title><style>' +
+    'body{font:16px -apple-system,system-ui,sans-serif;margin:0;padding:20px;background:#111;color:#eee}' +
+    'h1{font-size:22px;margin:0 0 4px}p{color:#aaa;line-height:1.4}' +
+    'label{display:block;margin:18px 0 6px;font-weight:600}' +
+    'input{width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:8px;border:1px solid #444;background:#222;color:#fff}' +
+    'button{width:100%;padding:14px;margin-top:22px;font-size:17px;border:0;border-radius:8px;background:#3b82f6;color:#fff}' +
+    '#unpair{background:#333}code{background:#222;padding:2px 5px;border-radius:4px}' +
+    '</style></head><body>' +
+    '<h1>T3 Code for Pebble</h1><p id="status"></p>' +
+    '<label for="url">Server address</label>' +
+    '<input id="url" placeholder="https://your-host.t3coderelay.com" autocapitalize="off" autocorrect="off">' +
+    '<label for="code">Pairing code or link</label>' +
+    '<input id="code" placeholder="ABCD2345EFGH" autocapitalize="characters" autocorrect="off">' +
+    '<p>On your computer run <code>tools\\pair-pebble.ps1</code> from this project. It prints both values. ' +
+    'Codes expire after 10 minutes and work once.</p>' +
+    '<button id="save">Save</button><button id="unpair">Unpair</button>' +
+    '<script>var STATE=' + JSON.stringify(state).replace(/</g, '\\u003c') + ';' +
+    pageScript.toString() + 'pageScript();</script></body></html>';
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(html);
+};

@@ -1,0 +1,47 @@
+# T3 Code for Pebble
+
+A watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that shows your T3 Code threads and lets you answer them.
+
+- **Thread list**: threads that need you come first, then running ones, then the most recent. Each row shows its state (working, needs you, done, failed) and how long ago it changed. The list refreshes every 10 s while the app is open. The watch buzzes when a thread finishes (one pulse) or starts waiting on you (two pulses).
+- **Thread view**: the agent's latest reply, cleaned up for the watch's fonts.
+- **Replies**: dictate a reply or pick a canned one. Busy threads queue it as their next turn. Pending approvals get Approve and Deny. Running threads get Stop.
+- **Touch**: swipe right goes back, swipe left selects, tapping a row opens it, and dragging scrolls. The buttons still work.
+
+There is no extra server. The phone half (PebbleKit JS in the Core app) talks to T3 Code directly, the same way T3's mobile app does. It works anywhere when T3 Connect is on, because the tunnel gives your computer an HTTPS address.
+
+## Pairing
+
+1. On the computer running T3 Code: `powershell -ExecutionPolicy Bypass -File tools\pair-pebble.ps1`
+2. In the Core app: T3 Code → Settings. Enter the server address and pairing code it printed.
+
+The pairing code is good for 10 minutes and one use. It gets a 30-day token with only the `orchestration:read` and `orchestration:operate` scopes. Revoke it any time with `t3 auth session list` / `t3 auth session revoke <id>`. It appears as "Pebble".
+
+## Notifications when the app is closed
+
+PebbleKit JS only runs while the watch app is open, so the app can't alert you in the background. T3 Code's own iPhone app already sends push notifications through T3 Connect ("publish agent activity"). The Core app mirrors those to the watch like any other notification.
+
+## How it talks to T3 Code
+
+| What | Endpoint |
+|---|---|
+| Pair | `POST /oauth/token`, token exchange of the pairing code (`environment-bootstrap` subject type) |
+| Thread list | `GET /api/orchestration/shell` with header `x-t3-orchestration-protocol: 2` |
+| Latest reply | `GET /api/orchestration/threads/:id/bounded?...` → `projection.messages` |
+| Commands | `POST /api/auth/websocket-ticket/rpc`, then WebSocket `/ws?wsTicket=…&orchestrationProtocol=2`, Effect RPC JSON `{"_tag":"Request","tag":"orchestration.dispatchCommand",…}` with `message.dispatch`, `runtime-request.respond` or `thread.stop` |
+
+None of this is a documented public API. It was read from T3 Code 0.1.16 (orchestration protocol 2) and may change in later releases.
+
+## Build and test
+
+```sh
+# WSL, Pebble SDK 4.33.1
+MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash /mnt/c/Projects/t3-pebble/tools/build.sh   # -> builds/t3-pebble.pbw
+
+# The phone client against a live server (validates commands on a made-up thread id; sends nothing real)
+node tools/test_t3.mjs <serverUrl> <pairingCode>
+
+# Emulator: install, pair through the settings hook, screenshot to builds/shots
+MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash /mnt/c/Projects/t3-pebble/tools/emu_test.sh emery <serverUrl> <pairingCode>
+```
+
+The emulator can't inject touches or dictation, so test those on the watch.
