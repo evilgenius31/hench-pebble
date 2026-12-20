@@ -1,7 +1,7 @@
 {
   "name": "t3-pebble",
   "author": "evilgenius31",
-  "version": "0.1.4",
+  "version": "1.0.0",
   "keywords": [
     "pebble-app"
   ],
@@ -35,7 +35,14 @@
       "Vibe"
     ],
     "resources": {
-      "media": []
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "icon/menu_icon.png",
+          "menuIcon": true
+        }
+      ]
     }
   }
 }

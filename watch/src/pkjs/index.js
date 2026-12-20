@@ -1,6 +1,7 @@
 // Phone side of T3 for Pebble: pairing, polling thread status, and relaying commands.
 var T3 = require('./t3');
 var configPage = require('./config');
+var Demo = require('./demo');
 
 var CMD = {
   // watch -> phone
@@ -26,7 +27,12 @@ function settings() {
   };
 }
 
+var demo = null;
 function makeClient() {
+  if (localStorage.getItem('t3_demo') === '1') {
+    client = demo || (demo = new Demo());
+    return client;
+  }
   var s = settings();
   client = s.url && s.token ? new T3({ url: s.url, token: s.token }) : null;
   return client;
@@ -191,6 +197,7 @@ Pebble.addEventListener('showConfiguration', function () {
   Pebble.openURL(configPage.url({
     url: s.url,
     paired: !!s.token,
+    demo: localStorage.getItem('t3_demo') === '1',
     expires: s.expiresAt ? new Date(s.expiresAt).toDateString() : ''
   }));
 });
@@ -203,12 +210,20 @@ Pebble.addEventListener('webviewclosed', function (e) {
     try { data = JSON.parse(e.response); } catch (y) { return showError('Could not read the settings page reply.'); }
   }
   if (data.unpair) {
+    localStorage.removeItem('t3_demo');
     localStorage.removeItem('t3_token');
     localStorage.removeItem('t3_expires');
     client = null;
     return showError('Unpaired. Open settings to pair again.');
   }
   var parsed = T3.parsePairing(data.code || '');
+  if (parsed.code === 'DEMO') {
+    localStorage.setItem('t3_demo', '1');
+    makeClient();
+    lastSent = '';
+    prevStates = null;
+    return result(true, 'Demo mode: sample threads');
+  }
   var url = T3.normalizeUrl(data.url || parsed.url);
   if (!url) return showError('Paste a pairing link from T3 Code\'s settings.');
   if (T3.isLoopback(url)) {
@@ -223,6 +238,8 @@ Pebble.addEventListener('webviewclosed', function (e) {
   var c = new T3({ url: url });
   c.pair(parsed.code, 'Pebble', function (err, res) {
     if (err) return showError(err.message);
+    localStorage.removeItem('t3_demo');
+    demo = null;
     localStorage.setItem('t3_token', res.token);
     localStorage.setItem('t3_expires', String(res.expiresAt || 0));
     makeClient();

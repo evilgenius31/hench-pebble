@@ -1,0 +1,59 @@
+# Pebble appstore listing
+
+Text and assets for the store submission. Regenerate the assets with:
+
+```sh
+python tools/make_icon.py --store builds/store     # icon_48.png, icon_144.png
+wsl bash tools/build.sh                             # builds/t3-pebble.pbw
+wsl bash tools/store_shots.sh emery                 # builds/store/emery/*.png
+wsl bash tools/store_shots.sh gabbro                # builds/store/gabbro/*.png
+```
+
+## Basics
+
+| Field | Value |
+| --- | --- |
+| Name | T3 Client for Pebble |
+| Type | Watchapp |
+| Category | Tools & Utilities |
+| Platforms | Pebble Time 2 (emery), Pebble Round 2 (gabbro) |
+| Source | https://github.com/evilgenius31/t3-pebble |
+| Support | https://github.com/evilgenius31/t3-pebble/issues |
+| Donations | https://ko-fi.com/EvilGeniusSoftware |
+| Configurable | Yes (pairing page) |
+
+## Short description
+
+Check on your T3 Code agents, approve requests and reply by voice, from your wrist.
+
+## Description
+
+T3 Client for Pebble puts your T3 Code threads on your watch.
+
+- See every thread with its status: working, needs approval, needs input, done or failed.
+- Feel a vibration when an agent needs you or finishes.
+- Read the latest reply, then approve, deny or stop with a press or a tap.
+- Reply by dictation or pick a quick answer such as "Continue" or "Looks good, commit and push".
+- Touch support: swipe and tap on Pebble Time 2 and Pebble Round 2.
+
+Your phone talks to your T3 Code server directly over T3 Connect. There is no third-party server in between, and your access token stays on your phone.
+
+Setup: in T3 Code, open Settings > Sharing and access > Authorized clients and create a pairing link. Open this app's settings on your phone and paste the link, or the code and your server address.
+
+Want to look around first? Enter DEMO as the pairing code to try the app with sample threads.
+
+This is an unofficial, community-made app. It is not affiliated with or endorsed by the makers of T3 Code. Free and open source (MIT).
+
+## Notes for reviewers
+
+The app needs a T3 Code server to show real data. To review without one, open the app on the watch, open its settings in the Pebble app, enter `DEMO` in the pairing field and save. Five sample threads appear; the approval, reply and stop actions all work against the sample data.
+
+## Assets
+
+| Asset | File |
+| --- | --- |
+| Large icon (144x144) | builds/store/icon_144.png |
+| Small icon (48x48) | builds/store/icon_48.png |
+| Screenshots, Time 2 | builds/store/emery/1_list.png ... 4_done.png |
+| Screenshots, Round 2 | builds/store/gabbro/1_list.png ... 4_done.png |
+| Menu icon (in app) | watch/resources/icon/menu_icon.png |

@@ -128,10 +128,13 @@ static void detail_layout(void) {
   text_layer_set_text(s_header_layer, s_detail_header);
   text_layer_set_text(s_body_layer, s_detail_text);
 
-  int16_t top = PBL_IF_ROUND_ELSE(30, 2);
-  layer_set_frame(text_layer_get_layer(s_header_layer), GRect(pad, top, w, 2000));
+  int16_t top = PBL_IF_ROUND_ELSE(40, 2);
+  // On round the title sits where the circle is ~190 px wide, without text flow (which splits words).
+  int16_t hpad = PBL_IF_ROUND_ELSE(36, pad);
+  int16_t hw = b.size.w - 2 * hpad;
+  layer_set_frame(text_layer_get_layer(s_header_layer), GRect(hpad, top, hw, 2000));
   GSize hs = text_layer_get_content_size(s_header_layer);
-  layer_set_frame(text_layer_get_layer(s_header_layer), GRect(pad, top, w, hs.h + 4));
+  layer_set_frame(text_layer_get_layer(s_header_layer), GRect(hpad, top, hw, hs.h + 4));
 
   int16_t body_y = top + hs.h + 8;
   layer_set_frame(text_layer_get_layer(s_body_layer), GRect(pad, body_y, w, 20000));
@@ -180,8 +183,7 @@ static void detail_load(Window *window) {
   scroll_layer_add_child(s_scroll, text_layer_get_layer(s_body_layer));
   layer_add_child(root, scroll_layer_get_layer(s_scroll));
 #ifdef PBL_ROUND
-  text_layer_enable_screen_text_flow_and_paging(s_header_layer, 6);
-  text_layer_enable_screen_text_flow_and_paging(s_body_layer, 4);
+  text_layer_enable_screen_text_flow_and_paging(s_body_layer, 10);
   scroll_layer_set_paging(s_scroll, true);
 #endif
 

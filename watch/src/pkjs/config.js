@@ -13,6 +13,8 @@ function pageScript() {
     ? 'Paired.' + (STATE.expires ? ' Pairing lasts until ' + STATE.expires + '.' : '')
     : 'Not paired yet.';
   if (STATE.url) $('status').textContent += ' Server: ' + STATE.url;
+  if (STATE.demo) $('status').textContent = 'Demo mode (sample threads). Pair below to use your own.';
+  $('unpair').style.display = STATE.paired || STATE.demo ? '' : 'none';
   $('unpair').style.display = STATE.paired ? '' : 'none';
 
   function close(response) {
@@ -40,7 +42,7 @@ exports.url = function (state) {
     '<input id="code" placeholder="Link, or a code like ABCD2345EFGH" autocapitalize="characters" autocorrect="off">' +
     '<p>In T3 Code on your computer, go to Settings > Sharing and access > Authorized clients and create a pairing link. ' +
     'Scan its QR code with your phone camera, copy the link, and paste it here. ' +
-    'A link works once and expires after a few minutes.</p>' +
+    'A link works once and expires after a few minutes. Enter DEMO to try the app with sample threads.</p>' +
     '<label for="url">Server address (needed with a bare code)</label>' +
     '<input id="url" placeholder="https://your-host.t3coderelay.com" autocapitalize="off" autocorrect="off">' +
     '<button id="save">Save</button><button id="unpair">Unpair</button>' +
