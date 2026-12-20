@@ -12,6 +12,7 @@ function pageScript() {
   $('status').textContent = STATE.paired
     ? 'Paired.' + (STATE.expires ? ' Pairing lasts until ' + STATE.expires + '.' : '')
     : 'Not paired yet.';
+  if (STATE.url) $('status').textContent += ' Server: ' + STATE.url;
   $('unpair').style.display = STATE.paired ? '' : 'none';
 
   function close(response) {
@@ -36,7 +37,7 @@ exports.url = function (state) {
     '</style></head><body>' +
     '<h1>T3 Client for Pebble</h1><p id="status"></p>' +
     '<label for="code">Pairing link or code</label>' +
-    '<input id="code" placeholder="https://…/pair#token=…" autocapitalize="off" autocorrect="off">' +
+    '<input id="code" placeholder="Link, or a code like ABCD2345EFGH" autocapitalize="characters" autocorrect="off">' +
     '<p>In T3 Code on your computer, go to Settings > Sharing and access > Authorized clients and create a pairing link. ' +
     'Scan its QR code with your phone camera, copy the link, and paste it here. ' +
     'A link works once and expires after a few minutes.</p>' +

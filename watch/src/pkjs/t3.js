@@ -40,7 +40,8 @@ T3.parsePairing = function (input) {
     if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
     return { url: url.replace(/\/+$/, ''), code: token[1] };
   }
-  return { url: '', code: input.replace(/[^A-Za-z0-9]/g, '') };
+  // T3 codes are upper-case letters and digits; phones like to type lower case.
+  return { url: '', code: input.replace(/[^A-Za-z0-9]/g, '').toUpperCase() };
 };
 
 // True for an address only the computer itself can reach.

@@ -193,10 +193,11 @@ Pebble.addEventListener('showConfiguration', function () {
 });
 
 Pebble.addEventListener('webviewclosed', function (e) {
-  if (!e || !e.response) return;
+  console.log('settings closed, response length ' + (e && e.response ? e.response.length : 0));
+  if (!e || !e.response) return showError('Settings closed without saving.');
   var data;
   try { data = JSON.parse(decodeURIComponent(e.response)); } catch (x) {
-    try { data = JSON.parse(e.response); } catch (y) { return; }
+    try { data = JSON.parse(e.response); } catch (y) { return showError('Could not read the settings page reply.'); }
   }
   if (data.unpair) {
     localStorage.removeItem('t3_token');
@@ -215,6 +216,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
     makeClient();
     return refreshList(true);
   }
+  showError('Pairing with ' + url.replace(/^https?:\/\//, '') + '...');
   var c = new T3({ url: url });
   c.pair(parsed.code, 'Pebble', function (err, res) {
     if (err) return showError(err.message);
