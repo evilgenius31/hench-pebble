@@ -1,6 +1,6 @@
 # T3 Client for Pebble
 
-> Unofficial. Not made by or affiliated with the T3 Code team.
+> **Unofficial app. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. T3 Code and T3 Connect are trademarks of T3 Tools, Inc.**
 
 A watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that shows your T3 Code threads and lets you answer them.
 

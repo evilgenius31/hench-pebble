@@ -46,6 +46,7 @@ exports.url = function (state) {
     '<label for="url">Server address (only needed with a bare code; shown under T3 Connect)</label>' +
     '<input id="url" placeholder="https://your-host.t3coderelay.com" autocapitalize="off" autocorrect="off">' +
     '<button id="save">Save</button><button id="unpair">Unpair</button>' +
+    '<p><small>Unofficial app. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.</small></p>' +
     '<script>var STATE=' + JSON.stringify(state).replace(/</g, '\\u003c') + ';' +
     pageScript.toString() + 'pageScript();</script></body></html>';
   return 'data:text/html;charset=utf-8,' + encodeURIComponent(html);

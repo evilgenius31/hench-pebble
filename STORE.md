@@ -28,6 +28,8 @@ Check on your T3 Code agents, approve requests and reply by voice, from your wri
 
 ## Description
 
+Unofficial app. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. T3 Code and T3 Connect are trademarks of T3 Tools, Inc.
+
 T3 Client for Pebble puts your T3 Code threads on your watch.
 
 - See every thread with its status: working, needs approval, needs input, done or failed.
@@ -42,7 +44,7 @@ Setup: in T3 Code, open Settings > Sharing and access > Authorized clients and c
 
 Want to look around first? Enter DEMO as the pairing code to try the app with sample threads.
 
-This is an unofficial, community-made app. It is not affiliated with or endorsed by the makers of T3 Code. Free and open source (MIT).
+Free and open source (MIT).
 
 ## Notes for reviewers
 
