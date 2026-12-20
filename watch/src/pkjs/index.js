@@ -206,7 +206,10 @@ Pebble.addEventListener('webviewclosed', function (e) {
   }
   var parsed = T3.parsePairing(data.code || '');
   var url = T3.normalizeUrl(data.url || parsed.url);
-  if (!url) return showError('Enter your T3 Code server address in settings.');
+  if (!url) return showError('Paste a pairing link from T3 Code\'s settings.');
+  if (T3.isLoopback(url)) {
+    return showError('That link points at your computer itself. Turn on T3 Connect or network access in T3 Code, then make a new link.');
+  }
   localStorage.setItem('t3_url', url);
   if (!parsed.code) {
     makeClient();

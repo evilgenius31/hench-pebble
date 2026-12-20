@@ -13,10 +13,13 @@ There is no extra server. The phone half (PebbleKit JS in the Core app) talks to
 
 ## Pairing
 
-1. On the computer running T3 Code: `powershell -ExecutionPolicy Bypass -File tools\pair-pebble.ps1`
-2. In the Core app: T3 Client for Pebble → Settings. Enter the server address and pairing code it printed.
+1. In T3 Code on your computer, open Settings and create a pairing link for a new device. Turn on T3 Connect first so the link uses an address your phone can reach from anywhere. If you choose scopes, `orchestration:read` and `orchestration:operate` are all the app needs.
+2. Scan the link's QR code with your phone camera and copy the link.
+3. In the Core app, open T3 Client for Pebble → Settings, paste the link, and tap Save.
 
-The pairing code is good for 10 minutes and one use. It gets a 30-day token with only the `orchestration:read` and `orchestration:operate` scopes. Revoke it any time with `t3 auth session list` / `t3 auth session revoke <id>`. It appears as "Pebble".
+A link works once and expires after a few minutes. It gets the app a 30-day token. Revoke it any time from T3 Code's settings or with `t3 auth session list` / `t3 auth session revoke <id>`.
+
+**From a terminal instead:** `tools/pair-pebble.ps1` (Windows, from a clone of this repo) prints your T3 Connect address and a code limited to those two scopes. Enter both on the settings page. Anyone with T3's `t3` command can also run `t3 pair --scope orchestration:read --scope orchestration:operate` and paste the printed pairing URL. That URL only works on your phone if it isn't a `127.0.0.1` address.
 
 ## Notifications when the app is closed
 

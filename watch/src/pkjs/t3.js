@@ -29,11 +29,23 @@ T3.normalizeUrl = function (url) {
 // Returns { url, code } where url may be '' if the input had none.
 T3.parsePairing = function (input) {
   input = String(input || '').trim();
-  var m = /^t3code:\/\/pair\?pairingUrl=(.+)$/i.exec(input);
+  var m = /t3code:\/\/pair\?pairingUrl=([^\s&]+)/i.exec(input);
   if (m) input = decodeURIComponent(m[1]);
-  m = /^(https?:\/\/[^\/#?]+)[^#]*#token=([A-Za-z0-9]+)/i.exec(input);
-  if (m) return { url: m[1], code: m[2] };
+  var token = /[#?&]token=([A-Za-z0-9]+)/i.exec(input);
+  var origin = /(https?:\/\/[^\/#?\s]+)/i.exec(input);
+  // A hosted-app link may name the backend in a host/server parameter.
+  var host = /[?&#](?:host|server|backend)=([^&#\s]+)/i.exec(input);
+  if (token) {
+    var url = host ? decodeURIComponent(host[1]) : origin ? origin[1] : '';
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    return { url: url.replace(/\/+$/, ''), code: token[1] };
+  }
   return { url: '', code: input.replace(/[^A-Za-z0-9]/g, '') };
+};
+
+// True for an address only the computer itself can reach.
+T3.isLoopback = function (url) {
+  return /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)(:|\/|$)/i.test(String(url || ''));
 };
 
 function formEncode(obj) {

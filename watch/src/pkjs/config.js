@@ -35,12 +35,13 @@ exports.url = function (state) {
     '#unpair{background:#333}code{background:#222;padding:2px 5px;border-radius:4px}' +
     '</style></head><body>' +
     '<h1>T3 Client for Pebble</h1><p id="status"></p>' +
-    '<label for="url">Server address</label>' +
+    '<label for="code">Pairing link</label>' +
+    '<input id="code" placeholder="https://…/pair#token=…" autocapitalize="off" autocorrect="off">' +
+    '<p>In T3 Code on your computer, open Settings and create a pairing link for a new device. ' +
+    'Scan its QR code with your phone camera, copy the link, and paste it here. ' +
+    'A link works once and expires after a few minutes.</p>' +
+    '<label for="url">Server address (only if your link has none)</label>' +
     '<input id="url" placeholder="https://your-host.t3coderelay.com" autocapitalize="off" autocorrect="off">' +
-    '<label for="code">Pairing code or link</label>' +
-    '<input id="code" placeholder="ABCD2345EFGH" autocapitalize="characters" autocorrect="off">' +
-    '<p>On your computer run <code>tools\\pair-pebble.ps1</code> from this project. It prints both values. ' +
-    'Codes expire after 10 minutes and work once.</p>' +
     '<button id="save">Save</button><button id="unpair">Unpair</button>' +
     '<script>var STATE=' + JSON.stringify(state).replace(/</g, '\\u003c') + ';' +
     pageScript.toString() + 'pageScript();</script></body></html>';
