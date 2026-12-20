@@ -35,12 +35,12 @@ exports.url = function (state) {
     '#unpair{background:#333}code{background:#222;padding:2px 5px;border-radius:4px}' +
     '</style></head><body>' +
     '<h1>T3 Client for Pebble</h1><p id="status"></p>' +
-    '<label for="code">Pairing link</label>' +
+    '<label for="code">Pairing link or code</label>' +
     '<input id="code" placeholder="https://…/pair#token=…" autocapitalize="off" autocorrect="off">' +
     '<p>In T3 Code on your computer, go to Settings > Sharing and access > Authorized clients and create a pairing link. ' +
     'Scan its QR code with your phone camera, copy the link, and paste it here. ' +
     'A link works once and expires after a few minutes.</p>' +
-    '<label for="url">Server address (only if your link has none)</label>' +
+    '<label for="url">Server address (needed with a bare code)</label>' +
     '<input id="url" placeholder="https://your-host.t3coderelay.com" autocapitalize="off" autocorrect="off">' +
     '<button id="save">Save</button><button id="unpair">Unpair</button>' +
     '<script>var STATE=' + JSON.stringify(state).replace(/</g, '\\u003c') + ';' +

@@ -15,7 +15,7 @@ There is no extra server. The phone half (PebbleKit JS in the Core app) talks to
 
 1. In T3 Code on your computer, go to **Settings > Sharing and access > Authorized clients** and create a pairing link. Turn on T3 Connect first so the link uses an address your phone can reach from anywhere. If you choose scopes, `orchestration:read` and `orchestration:operate` are all the app needs.
 2. Scan the link's QR code with your phone camera and copy the link.
-3. In the Core app, open T3 Client for Pebble → Settings, paste the link, and tap Save.
+3. In the Core app, open T3 Client for Pebble → Settings, paste the link, and tap Save. If T3 only shows you a code, paste the code and also fill in Server address with your T3 Connect address (`tools/pair-pebble.ps1` prints it).
 
 A link works once and expires after a few minutes. It gets the app a 30-day token. Revoke it any time from T3 Code's settings or with `t3 auth session list` / `t3 auth session revoke <id>`.
 
