@@ -7,7 +7,7 @@ A watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that shows you
 - **Thread list**: threads that need you come first, then running ones, then the most recent. Each row shows its state (working, needs you, done, failed) and how long ago it changed. The list refreshes every 10 s while the app is open. The watch buzzes when a thread finishes (one pulse) or starts waiting on you (two pulses).
 - **Thread view**: the agent's latest reply, cleaned up for the watch's fonts.
 - **Replies**: dictate a reply or pick a canned one. Busy threads queue it as their next turn. Pending approvals get Approve and Deny. Running threads get Stop.
-- **Touch**: swipe right goes back, swipe left selects, tapping a row opens it, and dragging scrolls. The buttons still work.
+- **Touch**: drag to scroll, tap a row to open it, swipe right to go back, swipe left to select, and tap a thread's text to reply. The buttons still work. Needs Touch turned on in the watch's settings.
 
 There is no extra server. The phone half (PebbleKit JS in the Core app) talks to T3 Code directly, the same way T3's mobile app does. It works anywhere when T3 Connect is on, because the tunnel gives your computer an HTTPS address.
 

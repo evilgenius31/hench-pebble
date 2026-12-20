@@ -51,7 +51,7 @@ static Window *s_reply_window;
 static MenuLayer *s_reply_menu;
 static DictationSession *s_dictation;
 
-// Touch: swipe right = back, swipe left = select, tap = open the tapped row, drag = scroll.
+// Touch: the system lists scroll, tap and swipe right = back; we add swipe left = select.
 typedef enum { TW_LIST, TW_DETAIL, TW_REPLY } TouchWin;
 static void touch_attach(Window *window, TouchWin which);
 
@@ -410,101 +410,47 @@ static void list_unload(Window *window) {
 }
 
 // --- touch ---
-#define PAN_ROW_STEP 36
-
-static MenuLayer *touch_menu(TouchWin w) { return w == TW_LIST ? s_list_menu : s_reply_menu; }
+// The app opts in to touch navigation (init). The system's MenuLayer and ScrollLayer then handle
+// scrolling (with fling), tapping a row, and swipe right = back on their own. We add only what
+// they leave out: swipe left = select on every screen, and tap = reply on the thread screen
+// (a ScrollLayer ignores taps). Ours run alongside the system's recognizers, never instead.
 
 static void touch_select(TouchWin w) {
   if (w == TW_DETAIL) {
     detail_select(NULL, NULL);
     return;
   }
-  MenuLayer *m = touch_menu(w);
+  MenuLayer *m = w == TW_LIST ? s_list_menu : s_reply_menu;
   if (!m) return;
   MenuIndex idx = menu_layer_get_selected_index(m);
   if (w == TW_LIST) list_select(m, &idx, NULL);
   else reply_select(m, &idx, NULL);
 }
 
-static void touch_back(void) {
-  window_stack_pop(true);  // on the thread list this leaves the app, like Back
-}
-
-static void touch_tap(TouchWin w, GPoint p) {
-  if (w == TW_DETAIL) {
-    touch_select(w);
-    return;
-  }
-  MenuLayer *m = touch_menu(w);
-  if (!m) return;
-  GPoint off = scroll_layer_get_content_offset(menu_layer_get_scroll_layer(m));
-  int16_t y = p.y - off.y;
-  int16_t top = 0;
-  uint16_t n = w == TW_LIST ? list_rows(m, 0, NULL) : reply_rows(m, 0, NULL);
-  for (uint16_t r = 0; r < n; r++) {
-    MenuIndex i = { 0, r };
-    int16_t h = w == TW_LIST ? list_height(m, &i, NULL) : reply_height(m, &i, NULL);
-    if (y >= top && y < top + h) {
-      menu_layer_set_selected_index(m, i, MenuRowAlignNone, false);
-      touch_select(w);
-      return;
-    }
-    top += h;
-  }
-}
-
-// Dragging a list moves the selection one row per PAN_ROW_STEP pixels.
-static int s_pan_steps;
-static int16_t s_scroll_base;
-
-static void touch_pan(TouchWin w, const Recognizer *r, RecognizerEvent e) {
-  if (w == TW_DETAIL) {
-    if (!s_scroll) return;
-    if (e == RecognizerEvent_Started) {
-      s_scroll_base = scroll_layer_get_content_offset(s_scroll).y;
-    } else if (e == RecognizerEvent_Updated) {
-      GPoint d = pan_recognizer_get_delta_since_start(r);
-      scroll_layer_set_content_offset(s_scroll, GPoint(0, s_scroll_base + d.y), false);
-    }
-    return;
-  }
-  MenuLayer *m = touch_menu(w);
-  if (!m) return;
-  if (e == RecognizerEvent_Started) {
-    s_pan_steps = 0;
-  } else if (e == RecognizerEvent_Updated) {
-    int steps = -pan_recognizer_get_delta_since_start(r).y / PAN_ROW_STEP;
-    while (s_pan_steps < steps) { menu_layer_set_selected_next(m, false, MenuRowAlignCenter, true); s_pan_steps++; }
-    while (s_pan_steps > steps) { menu_layer_set_selected_next(m, true, MenuRowAlignCenter, true); s_pan_steps--; }
-  }
-}
-
-static void touch_swipe(TouchWin w, const Recognizer *r, RecognizerEvent e) {
-  if (e != RecognizerEvent_Completed) return;
-  SwipeDirection d = swipe_recognizer_get_direction(r);
-  if (d == SwipeDirection_Right) touch_back();
-  else if (d == SwipeDirection_Left) touch_select(w);
-}
+static bool touch_alongside(const Recognizer *r, const Recognizer *other) { return true; }
 
 #define TOUCH_CALLBACKS(NAME, W) \
-  static void NAME##_tap(const Recognizer *r, RecognizerEvent e) { \
-    if (e == RecognizerEvent_Completed) touch_tap(W, tap_recognizer_get_tap_point(r)); } \
-  static void NAME##_pan(const Recognizer *r, RecognizerEvent e) { touch_pan(W, r, e); } \
-  static void NAME##_swipe(const Recognizer *r, RecognizerEvent e) { touch_swipe(W, r, e); }
+  static void NAME##_swipe(const Recognizer *r, RecognizerEvent e) { \
+    if (e == RecognizerEvent_Completed && swipe_recognizer_get_direction(r) == SwipeDirection_Left) \
+      touch_select(W); }
 TOUCH_CALLBACKS(list, TW_LIST)
 TOUCH_CALLBACKS(detail, TW_DETAIL)
 TOUCH_CALLBACKS(reply, TW_REPLY)
 
+static void detail_tap(const Recognizer *r, RecognizerEvent e) {
+  if (e == RecognizerEvent_Completed) touch_select(TW_DETAIL);
+}
+
 static void touch_attach(Window *window, TouchWin which) {
-  static const RecognizerEventCb taps[] = { list_tap, detail_tap, reply_tap };
-  static const RecognizerEventCb pans[] = { list_pan, detail_pan, reply_pan };
   static const RecognizerEventCb swipes[] = { list_swipe, detail_swipe, reply_swipe };
-  // Our own recognizers replace the system touch bridge on these windows.
-  window_set_touch_bridge_disabled(window, true);
-  window_attach_recognizer(window, tap_recognizer_create(taps[which], NULL));
-  window_attach_recognizer(window, pan_recognizer_create(pans[which], NULL, PanAxis_Vertical));
-  window_attach_recognizer(window, swipe_recognizer_create(swipes[which], NULL,
-                                                           SwipeDirection_Left | SwipeDirection_Right));
+  Recognizer *swipe = swipe_recognizer_create(swipes[which], NULL, SwipeDirection_Left);
+  recognizer_set_simultaneous_with(swipe, touch_alongside);
+  window_attach_recognizer(window, swipe);
+  if (which == TW_DETAIL) {
+    Recognizer *tap = tap_recognizer_create(detail_tap, NULL);
+    recognizer_set_simultaneous_with(tap, touch_alongside);
+    window_attach_recognizer(window, tap);
+  }
 }
 
 // --- incoming messages ---
@@ -618,6 +564,8 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
 static void init(void) {
   app_message_register_inbox_received(inbox_received);
   app_message_open(4096, 1024);
+  // Without this the firmware delivers no touch to third-party apps at all.
+  app_touch_navigation_enable(true);
 
   s_list_window = window_create();
   window_set_window_handlers(s_list_window, (WindowHandlers){ .load = list_load, .unload = list_unload });
