@@ -37,7 +37,7 @@ exports.url = function (state) {
     '<h1>T3 Client for Pebble</h1><p id="status"></p>' +
     '<label for="code">Pairing link</label>' +
     '<input id="code" placeholder="https://…/pair#token=…" autocapitalize="off" autocorrect="off">' +
-    '<p>In T3 Code on your computer, open Settings and create a pairing link for a new device. ' +
+    '<p>In T3 Code on your computer, go to Settings > Sharing and access > Authorized clients and create a pairing link. ' +
     'Scan its QR code with your phone camera, copy the link, and paste it here. ' +
     'A link works once and expires after a few minutes.</p>' +
     '<label for="url">Server address (only if your link has none)</label>' +
