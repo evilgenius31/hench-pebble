@@ -26,7 +26,7 @@ function pageScript() {
 exports.url = function (state) {
   var html = '<!DOCTYPE html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>T3 Code for Pebble</title><style>' +
+    '<title>T3 Client for Pebble</title><style>' +
     'body{font:16px -apple-system,system-ui,sans-serif;margin:0;padding:20px;background:#111;color:#eee}' +
     'h1{font-size:22px;margin:0 0 4px}p{color:#aaa;line-height:1.4}' +
     'label{display:block;margin:18px 0 6px;font-weight:600}' +
@@ -34,7 +34,7 @@ exports.url = function (state) {
     'button{width:100%;padding:14px;margin-top:22px;font-size:17px;border:0;border-radius:8px;background:#3b82f6;color:#fff}' +
     '#unpair{background:#333}code{background:#222;padding:2px 5px;border-radius:4px}' +
     '</style></head><body>' +
-    '<h1>T3 Code for Pebble</h1><p id="status"></p>' +
+    '<h1>T3 Client for Pebble</h1><p id="status"></p>' +
     '<label for="url">Server address</label>' +
     '<input id="url" placeholder="https://your-host.t3coderelay.com" autocapitalize="off" autocorrect="off">' +
     '<label for="code">Pairing code or link</label>' +

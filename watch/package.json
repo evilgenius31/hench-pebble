@@ -8,7 +8,7 @@
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "T3 Code",
+    "displayName": "T3 Client for Pebble",
     "uuid": "afc5db29-d0af-4750-a26a-e8e43d2d41f1",
     "sdkVersion": "3",
     "enableMultiJS": true,

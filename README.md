@@ -1,4 +1,4 @@
-# T3 Code for Pebble
+# T3 Client for Pebble
 
 > Unofficial. Not made by or affiliated with the T3 Code team.
 
@@ -14,7 +14,7 @@ There is no extra server. The phone half (PebbleKit JS in the Core app) talks to
 ## Pairing
 
 1. On the computer running T3 Code: `powershell -ExecutionPolicy Bypass -File tools\pair-pebble.ps1`
-2. In the Core app: T3 Code → Settings. Enter the server address and pairing code it printed.
+2. In the Core app: T3 Client for Pebble → Settings. Enter the server address and pairing code it printed.
 
 The pairing code is good for 10 minutes and one use. It gets a 30-day token with only the `orchestration:read` and `orchestration:operate` scopes. Revoke it any time with `t3 auth session list` / `t3 auth session revoke <id>`. It appears as "Pebble".
 
@@ -51,6 +51,10 @@ The emulator can't inject touches or dictation, so test those on the watch.
 ## Security
 
 A paired watch can send prompts to your agents, which run on your computer with whatever access their threads have. Keep the pairing code private. If you lose the phone, revoke the "Pebble" session with `t3 auth session revoke`.
+
+## Support
+
+If this saves you a trip to your desk, you can [buy me a coffee on Ko-fi](https://ko-fi.com/EvilGeniusSoftware).
 
 ## License
 
