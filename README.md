@@ -14,7 +14,8 @@ A watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that shows you
 - **Thread list**: threads that need you come first, then running ones, then the most recent. Each row shows its state (working, needs you, done, failed) and how long ago it changed. The list refreshes every 5 s while the app is open, and the "ago" times tick over each minute. An open thread reloads its reply when it changes and every 10 s while it works. The watch buzzes when a thread finishes (one pulse) or starts waiting on you (two pulses).
 - **Thread view**: the agent's latest reply, cleaned up for the watch's fonts.
 - **Replies**: dictate a reply or pick a canned one. Busy threads queue it as their next turn. Pending approvals get Approve and Deny. Running threads get Stop.
-- **Touch**: drag to scroll, tap a row to open it, swipe right to go back, swipe left to select, and tap a thread's text to reply. The buttons still work. Needs Touch turned on in the watch's settings.
+- **New chat**: on the thread list, swipe left (or hold Select). Pick a project if you have more than one, dictate the first message, and the new thread opens. It uses the project's default model, or the model and access mode of the latest chat you started there.
+- **Touch**: drag to scroll, tap a row to open it, swipe right to go back, swipe left for a new chat on the list (select on other screens), and tap a thread's text to reply. The buttons still work. Needs Touch turned on in the watch's settings.
 
 There is no extra server. The phone half (PebbleKit JS in the Core app) talks to T3 Code directly, the same way T3's mobile app does. It works anywhere when T3 Connect is on, because the tunnel gives your computer an HTTPS address.
 
@@ -40,6 +41,7 @@ PebbleKit JS only runs while the watch app is open, so the app can't alert you i
 | Thread list | `GET /api/orchestration/shell` with header `x-t3-orchestration-protocol: 2` |
 | Latest reply | `GET /api/orchestration/threads/:id/bounded?...` → `projection.messages` |
 | Commands | `POST /api/auth/websocket-ticket/rpc`, then WebSocket `/ws?wsTicket=…&orchestrationProtocol=2`, Effect RPC JSON `{"_tag":"Request","tag":"orchestration.dispatchCommand",…}` with `message.dispatch`, `runtime-request.respond` or `thread.stop` |
+| New chat | Same WebSocket, `orchestration.launchThread` with `projectId`, `modelSelection`, `runtimeMode`, `interactionMode: "default"`, `workspaceStrategy: {"type":"root"}` and an `initialMessage`; projects and their defaults come from the shell snapshot |
 
 None of this is a documented public API. It was read from T3 Code 0.1.16 (orchestration protocol 2) and may change in later releases.
 

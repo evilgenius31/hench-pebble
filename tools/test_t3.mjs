@@ -54,6 +54,19 @@ for (const [name, run] of [
   }
 }
 
+// New chat: list projects, then launch into a made-up project so no agent ever starts.
+const projects = await p((cb) => c.listProjects(cb));
+check('listProjects', Array.isArray(projects) && projects.length > 0 && !!projects[0].modelSelection,
+  projects.map((x) => x.title + ' (' + x.modelSelection.model + ', ' + x.runtimeMode + ')').join('; '));
+if (projects.length) {
+  try {
+    await p((cb) => c.startChat(Object.assign({}, projects[0], { id: FAKE }), 'probe', cb));
+    check('startChat schema', false, 'unexpectedly succeeded');
+  } catch (e) {
+    check('startChat schema', /Project not found/i.test(e.message), e.message.slice(0, 160));
+  }
+}
+
 check('parsePairing link', T3.parsePairing('https://h.example/pair#token=ABC123').code === 'ABC123');
 check('parsePairing app link', T3.parsePairing('t3code://pair?pairingUrl=http%3A%2F%2F1.2.3.4%3A3773%2Fpair%23token%3DXYZ').url === 'http://1.2.3.4:3773');
 check('watchText', T3.watchText('**Hi** — see `x` [docs](http://a)\n```js\ncode\n```') === 'Hi - see x docs\n[code]');

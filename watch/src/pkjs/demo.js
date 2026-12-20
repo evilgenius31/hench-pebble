@@ -85,4 +85,17 @@ Demo.prototype.stop = function (id, cb) {
   setTimeout(function () { cb(null, {}); }, 300);
 };
 
+Demo.prototype.listProjects = function (cb) {
+  setTimeout(function () {
+    cb(null, [{ id: 'demo-p1', title: 'web-app' }, { id: 'demo-p2', title: 'api-server' }]);
+  }, 150);
+};
+
+Demo.prototype.startChat = function (project, text, cb) {
+  var t = { id: 'demo-' + now(), title: String(text).slice(0, 40), state: S.working, pending: 0, updatedAt: now() };
+  this.threads.push(t);
+  this.work(t, 'Started in ' + project.title + ': "' + text + '". (Demo mode: pair with T3 Code in settings to talk to real agents.)');
+  setTimeout(function () { cb(null, { threadId: t.id, title: t.title }); }, 300);
+};
+
 module.exports = Demo;

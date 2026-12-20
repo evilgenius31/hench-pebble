@@ -5,11 +5,13 @@ var Demo = require('./demo');
 
 var CMD = {
   // watch -> phone
-  LIST: 1, DETAIL: 2, SEND: 3, APPROVE: 4, DENY: 5, STOP: 6,
+  LIST: 1, DETAIL: 2, SEND: 3, APPROVE: 4, DENY: 5, STOP: 6, PROJECTS: 7, NEW_CHAT: 8,
   // phone -> watch
-  LIST_BEGIN: 10, ITEM: 11, LIST_END: 12, DETAIL_REPLY: 13, RESULT: 14, ERROR: 15
+  LIST_BEGIN: 10, ITEM: 11, LIST_END: 12, DETAIL_REPLY: 13, RESULT: 14, ERROR: 15,
+  PROJ_BEGIN: 16, PROJ: 17, PROJ_END: 18, CREATED: 19
 };
 var MAX_THREADS = 20;
+var MAX_PROJECTS = 12;
 var POLL_MS = 5000;
 var DETAIL_BYTES = 1800;
 
@@ -174,6 +176,41 @@ function runCommand(cmd, id, text) {
   }
 }
 
+// --- new chat ---
+var projects = {};         // id -> project from listProjects, for startChat
+
+function sendProjects() {
+  if (!needClient()) return;
+  client.listProjects(function (err, list) {
+    if (err) return handleAuthError(err);
+    list = list.slice(0, MAX_PROJECTS);
+    projects = {};
+    send({ Cmd: CMD.PROJ_BEGIN, Count: list.length });
+    for (var i = 0; i < list.length; i++) {
+      projects[list[i].id] = list[i];
+      send({ Cmd: CMD.PROJ, Index: i, Id: list[i].id,
+             Title: T3.truncateUtf8(T3.watchText(list[i].title, 60), 31) });
+    }
+    send({ Cmd: CMD.PROJ_END, Count: list.length });
+  });
+}
+
+function newChat(projectId, text) {
+  if (!needClient()) return;
+  var p = projects[projectId];
+  if (!p) return result(false, 'Project not found. Try again.');
+  if (!text) return result(false, 'Nothing to send');
+  client.startChat(p, text, function (err, res) {
+    if (err) {
+      if (err.auth) return handleAuthError(err);
+      return result(false, err.message);
+    }
+    threads[res.threadId] = { id: res.threadId, title: res.title, state: T3.STATE.working, pending: 0 };
+    send({ Cmd: CMD.CREATED, Id: res.threadId, Title: T3.truncateUtf8(T3.watchText(res.title, 80), 63) });
+    setTimeout(function () { refreshList(true); }, 1500);
+  });
+}
+
 Pebble.addEventListener('ready', function () {
   makeClient();
   refreshList(true);
@@ -188,6 +225,8 @@ Pebble.addEventListener('appmessage', function (e) {
     case CMD.SEND: case CMD.APPROVE: case CMD.DENY: case CMD.STOP:
       runCommand(p.Cmd, p.Id, p.Text);
       break;
+    case CMD.PROJECTS: sendProjects(); break;
+    case CMD.NEW_CHAT: newChat(p.Id, p.Text); break;
   }
 });
 

@@ -4,8 +4,10 @@
 // --- protocol (matches src/pkjs/index.js) ---
 enum {
   CMD_LIST = 1, CMD_DETAIL = 2, CMD_SEND = 3, CMD_APPROVE = 4, CMD_DENY = 5, CMD_STOP = 6,
+  CMD_PROJECTS = 7, CMD_NEW_CHAT = 8,
   CMD_LIST_BEGIN = 10, CMD_ITEM = 11, CMD_LIST_END = 12, CMD_DETAIL_REPLY = 13,
-  CMD_RESULT = 14, CMD_ERROR = 15
+  CMD_RESULT = 14, CMD_ERROR = 15,
+  CMD_PROJ_BEGIN = 16, CMD_PROJ = 17, CMD_PROJ_END = 18, CMD_CREATED = 19
 };
 enum { ST_IDLE, ST_WORKING, ST_WAITING, ST_DONE, ST_FAILED, ST_STOPPED };
 enum { PEND_NONE, PEND_APPROVAL, PEND_QUESTION, PEND_SIGNIN };
@@ -15,6 +17,8 @@ enum { PEND_NONE, PEND_APPROVAL, PEND_QUESTION, PEND_SIGNIN };
 #define TITLE_LEN 64
 #define TEXT_LEN 2048
 #define MSG_LEN 160
+#define MAX_PROJECTS 12
+#define PROJ_TITLE_LEN 32
 
 typedef struct {
   char id[ID_LEN];
@@ -50,9 +54,21 @@ static char s_toast_text[MSG_LEN];
 static Window *s_reply_window;
 static MenuLayer *s_reply_menu;
 static DictationSession *s_dictation;
+static bool s_dictating_new;   // the dictation is a new chat's first message, not a reply
+
+// New chat: pick a project (if there are several), dictate, and the thread opens.
+typedef struct { char id[ID_LEN]; char title[PROJ_TITLE_LEN]; } Project;
+static Project s_projects[MAX_PROJECTS];
+static int s_project_count;
+static int s_new_project;
+typedef enum { NEW_LOADING, NEW_PICK, NEW_STARTING, NEW_MESSAGE } NewState;
+static NewState s_new_state;
+static char s_new_msg[MSG_LEN];
+static Window *s_new_window;
+static MenuLayer *s_new_menu;
 
 // Touch: the system lists scroll, tap and swipe right = back; we add swipe left = select.
-typedef enum { TW_LIST, TW_DETAIL, TW_REPLY } TouchWin;
+typedef enum { TW_LIST, TW_DETAIL, TW_REPLY, TW_NEW } TouchWin;
 static void touch_attach(Window *window, TouchWin which);
 
 // --- helpers ---
@@ -267,7 +283,14 @@ static void send_reply_text(const char *text) {
   send_cmd(CMD_SEND, s_detail.id, text);
 }
 
+static void new_dictation_done(DictationSessionStatus status, char *text);
+
 static void dictation_done(DictationSession *session, DictationSessionStatus status, char *text, void *ctx) {
+  if (s_dictating_new) {
+    s_dictating_new = false;
+    new_dictation_done(status, text);
+    return;
+  }
   if (status == DictationSessionStatusSuccess && text && text[0]) {
     send_reply_text(text);
   } else if (status != DictationSessionStatusFailureTranscriptionRejected) {
@@ -329,6 +352,127 @@ static void reply_window_push(void) {
   window_stack_push(s_reply_window, true);
 }
 
+// --- new chat ---
+static bool new_open(void) {
+  return s_new_window && window_stack_contains_window(s_new_window);
+}
+
+static void new_show(NewState state, const char *msg) {
+  s_new_state = state;
+  if (msg) snprintf(s_new_msg, sizeof(s_new_msg), "%s", msg);
+  if (s_new_menu) {
+    menu_layer_reload_data(s_new_menu);
+    menu_layer_set_selected_index(s_new_menu, (MenuIndex){ 0, 0 }, MenuRowAlignTop, false);
+  }
+}
+
+static void new_dictate(int project) {
+  s_new_project = project;
+#if defined(PBL_MICROPHONE)
+  if (!s_dictation) s_dictation = dictation_session_create(512, dictation_done, NULL);
+  if (s_dictation) {
+    s_dictating_new = true;
+    dictation_session_enable_confirmation(s_dictation, true);
+    dictation_session_start(s_dictation);
+    return;
+  }
+#endif
+  new_show(NEW_MESSAGE, "Dictation isn't available on this watch.");
+}
+
+static void new_dictation_done(DictationSessionStatus status, char *text) {
+  if (!new_open()) return;
+  if (status == DictationSessionStatusSuccess && text && text[0]) {
+    new_show(NEW_STARTING, "Starting chat...");
+    send_cmd(CMD_NEW_CHAT, s_projects[s_new_project].id, text);
+  } else if (s_project_count == 1) {
+    window_stack_remove(s_new_window, true);   // nothing else to pick: back to the list
+  } else if (status != DictationSessionStatusFailureTranscriptionRejected) {
+    new_show(NEW_PICK, NULL);
+  }
+}
+
+static bool new_picking(void) { return s_new_state == NEW_PICK && s_project_count > 0; }
+
+static uint16_t new_rows(MenuLayer *m, uint16_t section, void *ctx) {
+  return new_picking() ? s_project_count : 1;
+}
+
+static int16_t new_height(MenuLayer *m, MenuIndex *idx, void *ctx) {
+  if (!new_picking()) return PBL_IF_ROUND_ELSE(120, 110);
+  return PBL_IF_ROUND_ELSE(menu_layer_is_index_selected(m, idx) ? 52 : 36, 40);
+}
+
+static int16_t new_header_height(MenuLayer *m, uint16_t section, void *ctx) {
+  return new_picking() ? PBL_IF_ROUND_ELSE(40, MENU_CELL_BASIC_HEADER_HEIGHT + 4) : 0;
+}
+
+static void new_draw_header(GContext *ctx, const Layer *cell, uint16_t section, void *data) {
+  GRect b = layer_get_bounds(cell);
+  graphics_context_set_text_color(ctx, GColorBlack);
+  graphics_draw_text(ctx, "New chat in", fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD),
+                     GRect(4, PBL_IF_ROUND_ELSE(18, 0), b.size.w - 8, 18), GTextOverflowModeTrailingEllipsis,
+                     PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft), NULL);
+}
+
+static void new_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *data) {
+  if (new_picking()) {
+    menu_cell_basic_draw(ctx, cell, s_projects[idx->row].title, NULL, NULL);
+    return;
+  }
+  GRect b = layer_get_bounds(cell);
+  const char *msg = s_new_state == NEW_LOADING ? "New chat\n\nLoading projects..." : s_new_msg;
+  graphics_draw_text(ctx, msg, fonts_get_system_font(FONT_KEY_GOTHIC_18),
+                     grect_inset(b, GEdgeInsets(6, PBL_IF_ROUND_ELSE(24, 8))),
+                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+}
+
+static void new_select(MenuLayer *m, MenuIndex *idx, void *ctx) {
+  if (new_picking()) {
+    new_dictate(idx->row);
+  } else if (s_new_state == NEW_MESSAGE) {
+    new_show(NEW_LOADING, NULL);   // try again
+    send_cmd(CMD_PROJECTS, NULL, NULL);
+  }
+}
+
+static void new_load(Window *window) {
+  Layer *root = window_get_root_layer(window);
+  s_new_menu = menu_layer_create(layer_get_bounds(root));
+  menu_layer_set_callbacks(s_new_menu, NULL, (MenuLayerCallbacks){
+    .get_num_rows = new_rows,
+    .draw_row = new_draw,
+    .get_cell_height = new_height,
+    .get_header_height = new_header_height,
+    .draw_header = new_draw_header,
+    .select_click = new_select,
+  });
+  menu_layer_set_highlight_colors(s_new_menu, PBL_IF_COLOR_ELSE(GColorCobaltBlue, GColorBlack), GColorWhite);
+#ifdef PBL_ROUND
+  menu_layer_set_center_focused(s_new_menu, true);
+#endif
+  menu_layer_set_click_config_onto_window(s_new_menu, window);
+  layer_add_child(root, menu_layer_get_layer(s_new_menu));
+  touch_attach(window, TW_NEW);
+}
+
+static void new_unload(Window *window) {
+  menu_layer_destroy(s_new_menu);
+  s_new_menu = NULL;
+}
+
+static void new_window_push(void) {
+  if (new_open()) return;
+  s_new_state = NEW_LOADING;
+  s_project_count = 0;
+  if (!s_new_window) {
+    s_new_window = window_create();
+    window_set_window_handlers(s_new_window, (WindowHandlers){ .load = new_load, .unload = new_unload });
+  }
+  window_stack_push(s_new_window, true);
+  send_cmd(CMD_PROJECTS, NULL, NULL);
+}
+
 // --- thread list ---
 static uint16_t list_rows(MenuLayer *m, uint16_t section, void *ctx) {
   return s_count > 0 ? s_count : 1;
@@ -383,8 +527,7 @@ static void list_select(MenuLayer *m, MenuIndex *idx, void *ctx) {
 }
 
 static void list_long_select(MenuLayer *m, MenuIndex *idx, void *ctx) {
-  send_cmd(CMD_LIST, NULL, NULL);
-  vibes_short_pulse();
+  new_window_push();
 }
 
 static void list_load(Window *window) {
@@ -414,18 +557,22 @@ static void list_unload(Window *window) {
 // --- touch ---
 // The app opts in to touch navigation (init). The system's MenuLayer and ScrollLayer then handle
 // scrolling (with fling), tapping a row, and swipe right = back on their own. We add only what
-// they leave out: swipe left = select on every screen, and tap = reply on the thread screen
-// (a ScrollLayer ignores taps). Ours run alongside the system's recognizers, never instead.
+// they leave out: swipe left = new chat on the thread list and select everywhere else, and
+// tap = reply on the thread screen (a ScrollLayer ignores taps). Ours run alongside the system's recognizers, never instead.
 
 static void touch_select(TouchWin w) {
   if (w == TW_DETAIL) {
     detail_select(NULL, NULL);
     return;
   }
-  MenuLayer *m = w == TW_LIST ? s_list_menu : s_reply_menu;
+  if (w == TW_LIST) {
+    new_window_push();
+    return;
+  }
+  MenuLayer *m = w == TW_NEW ? s_new_menu : s_reply_menu;
   if (!m) return;
   MenuIndex idx = menu_layer_get_selected_index(m);
-  if (w == TW_LIST) list_select(m, &idx, NULL);
+  if (w == TW_NEW) new_select(m, &idx, NULL);
   else reply_select(m, &idx, NULL);
 }
 
@@ -438,13 +585,14 @@ static bool touch_alongside(const Recognizer *r, const Recognizer *other) { retu
 TOUCH_CALLBACKS(list, TW_LIST)
 TOUCH_CALLBACKS(detail, TW_DETAIL)
 TOUCH_CALLBACKS(reply, TW_REPLY)
+TOUCH_CALLBACKS(newchat, TW_NEW)
 
 static void detail_tap(const Recognizer *r, RecognizerEvent e) {
   if (e == RecognizerEvent_Completed) touch_select(TW_DETAIL);
 }
 
 static void touch_attach(Window *window, TouchWin which) {
-  static const RecognizerEventCb swipes[] = { list_swipe, detail_swipe, reply_swipe };
+  static const RecognizerEventCb swipes[] = { list_swipe, detail_swipe, reply_swipe, newchat_swipe };
   Recognizer *swipe = swipe_recognizer_create(swipes[which], NULL, SwipeDirection_Left);
   recognizer_set_simultaneous_with(swipe, touch_alongside);
   window_attach_recognizer(window, swipe);
@@ -557,10 +705,43 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
       detail_layout();
       break;
     }
+    case CMD_PROJ_BEGIN:
+      s_project_count = 0;
+      break;
+    case CMD_PROJ: {
+      int i = get_int(it, MESSAGE_KEY_Index, -1);
+      if (i < 0 || i >= MAX_PROJECTS) break;
+      copy_str(it, MESSAGE_KEY_Id, s_projects[i].id, ID_LEN);
+      copy_str(it, MESSAGE_KEY_Title, s_projects[i].title, PROJ_TITLE_LEN);
+      if (i + 1 > s_project_count) s_project_count = i + 1;
+      break;
+    }
+    case CMD_PROJ_END:
+      if (!new_open() || s_new_state != NEW_LOADING) break;
+      if (s_project_count == 0) {
+        new_show(NEW_MESSAGE, "No projects to start a chat in. Start one in T3 Code first.");
+      } else {
+        new_show(NEW_PICK, NULL);
+        if (s_project_count == 1) new_dictate(0);
+      }
+      break;
+    case CMD_CREATED: {
+      Thread t = { .state = ST_WORKING, .updated = (int32_t)time(NULL) };
+      copy_str(it, MESSAGE_KEY_Id, t.id, ID_LEN);
+      copy_str(it, MESSAGE_KEY_Title, t.title, TITLE_LEN);
+      if (new_open()) window_stack_remove(s_new_window, false);
+      detail_window_push(&t);
+      vibes_short_pulse();
+      break;
+    }
     case CMD_RESULT: {
       char text[MSG_LEN];
       copy_str(it, MESSAGE_KEY_Text, text, sizeof(text));
       bool ok = get_int(it, MESSAGE_KEY_State, 0) != 0;
+      if (new_open() && !ok) {
+        new_show(NEW_MESSAGE, text);
+        break;
+      }
       if (s_detail_window && window_stack_contains_window(s_detail_window)) {
         toast(text, ok ? 2000 : 4000);
       } else {
@@ -572,6 +753,7 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
     }
     case CMD_ERROR: {
       copy_str(it, MESSAGE_KEY_Text, s_message, sizeof(s_message));
+      if (new_open() && s_new_state != NEW_PICK) new_show(NEW_MESSAGE, s_message);
       if (s_detail_window && window_stack_contains_window(s_detail_window)) {
         if (s_detail_loading) {
           s_detail_loading = false;
@@ -603,6 +785,7 @@ static void init(void) {
 static void deinit(void) {
   if (s_dictation) dictation_session_destroy(s_dictation);
   if (s_reply_window) window_destroy(s_reply_window);
+  if (s_new_window) window_destroy(s_new_window);
   if (s_detail_window) window_destroy(s_detail_window);
   window_destroy(s_list_window);
 }

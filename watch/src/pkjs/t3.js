@@ -257,7 +257,13 @@ T3.prototype.rpc = function (tag, payload, cb) {
 function rpcFailure(exit) {
   var c = exit && exit.cause;
   var first = Array.isArray(c) ? c[0] : c;
-  if (first && first.error && first.error.message) return first.error.message;
+  if (first && first.error && first.error.message) {
+    // Errors nest causes ("Failed to launch thread" > ... > "Project not found."): add the innermost.
+    var inner = first.error.cause;
+    while (inner && typeof inner === 'object' && inner.cause) inner = inner.cause;
+    var why = typeof inner === 'string' ? inner : inner && inner.message;
+    return why && why !== first.error.message ? first.error.message + ': ' + why : first.error.message;
+  }
   if (first && first.defect) return String(first.defect).split('\n')[0];
   return 'T3 refused the command';
 }
@@ -275,6 +281,70 @@ T3.prototype.sendMessage = function (threadId, text, busy, cb) {
     attachments: [],
     dispatchMode: { type: busy ? 'queue_after_active' : 'start_immediately' }
   }, cb);
+};
+
+// Projects a new chat can start in, with the settings a new thread copies:
+// the project's default model if it has one, else those of its latest chat you started.
+// cb(err, [{ id, title, modelSelection, runtimeMode }])
+T3.prototype.listProjects = function (cb) {
+  this.request('GET', '/api/orchestration/shell', null, null, function (err, snap) {
+    if (err) return cb(err);
+    var projects = (snap && snap.projects) || [];
+    var threads = ((snap && snap.threads) || []).filter(function (t) {
+      return !t.deletedAt && !(t.lineage && t.lineage.relationshipToParent) && t.modelSelection;
+    });
+    threads.sort(function (a, b) { return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0); });
+    var anyUser = null;
+    for (var k = 0; k < threads.length; k++) if (threads[k].createdBy === 'user') { anyUser = threads[k]; break; }
+    var out = [];
+    for (var i = 0; i < projects.length; i++) {
+      var p = projects[i];
+      if (p.deletedAt || p.archivedAt) continue;
+      var last = null, lastAny = null;
+      for (var j = 0; j < threads.length; j++) {
+        if (threads[j].projectId !== p.id) continue;
+        if (!lastAny) lastAny = threads[j];
+        if (threads[j].createdBy === 'user') { last = threads[j]; break; }
+      }
+      var from = last || lastAny || anyUser;
+      var model = p.defaultModelSelection || (from && from.modelSelection);
+      if (!model) continue; // nothing to copy a model from; start this one in T3 first
+      out.push({
+        id: p.id,
+        title: p.title || 'Project',
+        modelSelection: model,
+        runtimeMode: (from && from.runtimeMode) || 'approval-required',
+        updated: last ? Date.parse(last.createdAt) || 0 : 0
+      });
+    }
+    // Most recently used project first.
+    out.sort(function (a, b) { return b.updated - a.updated; });
+    cb(null, out);
+  });
+};
+
+// Start a new chat in a project with a first message. T3 names the thread from it.
+// cb(err, { threadId, title })
+T3.prototype.startChat = function (project, text, cb) {
+  var threadId = uuid();
+  var seed = String(text).replace(/\s+/g, ' ').trim();
+  if (seed.length > 60) seed = seed.slice(0, 57).replace(/\s+\S*$/, '') + '...';
+  this.rpc('orchestration.launchThread', {
+    commandId: uuid(),
+    creationSource: 'mobile',
+    threadId: threadId,
+    projectId: project.id,
+    title: seed || 'New chat',
+    generateTitle: true,
+    modelSelection: project.modelSelection,
+    runtimeMode: project.runtimeMode,
+    interactionMode: 'default',
+    workspaceStrategy: { type: 'root' },
+    initialMessage: { messageId: uuid(), text: text, attachments: [] }
+  }, function (err, value) {
+    if (err) return cb(err);
+    cb(null, { threadId: (value && value.threadId) || threadId, title: seed || 'New chat' });
+  });
 };
 
 // Answer an approval request: decision is 'accept' or 'decline'.

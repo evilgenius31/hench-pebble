@@ -36,6 +36,7 @@ T3 Client for Pebble puts your T3 Code threads on your watch.
 - Feel a vibration when an agent needs you or finishes.
 - Read the latest reply, then approve, deny or stop with a press or a tap.
 - Reply by dictation or pick a quick answer such as "Continue" or "Looks good, commit and push".
+- Start a new chat by voice: swipe left on the thread list, pick a project and speak.
 - Touch support: swipe and tap on Pebble Time 2 and Pebble Round 2.
 
 Your phone talks to your T3 Code server directly over T3 Connect. There is no third-party server in between, and your access token stays on your phone.
