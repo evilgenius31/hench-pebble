@@ -9,7 +9,7 @@ var CMD = {
   LIST_BEGIN: 10, ITEM: 11, LIST_END: 12, DETAIL_REPLY: 13, RESULT: 14, ERROR: 15
 };
 var MAX_THREADS = 20;
-var POLL_MS = 10000;
+var POLL_MS = 5000;
 var DETAIL_BYTES = 1800;
 
 var client = null;
@@ -92,7 +92,10 @@ function refreshList(force) {
     prevStates = {};
     for (var j = 0; j < list.length; j++) prevStates[list[j].id] = list[j].state;
 
-    var key = JSON.stringify(list.map(function (t) { return [t.id, t.title, t.state, t.pending]; }));
+    // Working rows show no time, so their constant updates don't trigger a resend.
+    var key = JSON.stringify(list.map(function (t) {
+      return [t.id, t.title, t.state, t.pending, t.state === T3.STATE.working ? 0 : t.updatedAt];
+    }));
     if (!force && key === lastSent && !vibe) return;
     lastSent = key;
     send({ Cmd: CMD.LIST_BEGIN, Count: list.length });
@@ -102,7 +105,7 @@ function refreshList(force) {
         Cmd: CMD.ITEM, Index: k, Id: th.id,
         Title: T3.truncateUtf8(T3.watchText(th.title, 80), 63),
         State: th.state, Pending: th.pending,
-        Ago: Math.max(0, Math.round((now - th.updatedAt) / 1000))
+        Ago: Math.round(th.updatedAt / 1000)  // epoch seconds; the watch works out "5m ago"
       });
     }
     send({ Cmd: CMD.LIST_END, Count: list.length, Vibe: vibe });

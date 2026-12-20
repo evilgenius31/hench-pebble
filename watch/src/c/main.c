@@ -21,7 +21,7 @@ typedef struct {
   char title[TITLE_LEN];
   uint8_t state;
   uint8_t pending;
-  int32_t ago;
+  int32_t updated;   // epoch seconds of the last change
 } Thread;
 
 static Thread s_threads[MAX_THREADS];
@@ -347,7 +347,7 @@ static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *da
   }
   const Thread *t = &s_threads[idx->row];
   char sub[40], ago[8];
-  format_ago(t->ago, ago, sizeof(ago));
+  format_ago(t->updated > 0 ? (int32_t)time(NULL) - t->updated : 0, ago, sizeof(ago));
   if (t->state == ST_WORKING || t->state == ST_WAITING) {
     snprintf(sub, sizeof(sub), "%s", state_label(t->state, t->pending));
   } else {
@@ -453,6 +453,24 @@ static void touch_attach(Window *window, TouchWin which) {
   }
 }
 
+// --- periodic refresh ---
+static bool detail_open(void) {
+  return s_detail_window && window_stack_contains_window(s_detail_window);
+}
+
+// While a thread is working, reload its reply every 10 s so new output shows up.
+static void detail_refresh_tick(void *data) {
+  app_timer_register(10000, detail_refresh_tick, NULL);
+  if (detail_open() && !s_detail_loading && s_detail.state == ST_WORKING) {
+    send_cmd(CMD_DETAIL, s_detail.id, NULL);
+  }
+}
+
+// Redraw the "5m ago" times once a minute.
+static void minute_tick(struct tm *t, TimeUnits changed) {
+  if (s_list_menu && s_count > 0) layer_mark_dirty(menu_layer_get_layer(s_list_menu));
+}
+
 // --- incoming messages ---
 static void copy_str(DictionaryIterator *it, uint32_t key, char *dst, size_t n) {
   Tuple *t = dict_find(it, key);
@@ -486,12 +504,18 @@ static void on_list_end(int vibe) {
       }
     }
   }
-  // Keep the open detail's state line current.
+  // Keep the open thread current: reload its reply when its state or last change moves.
   for (int i = 0; i < s_count; i++) {
     if (strcmp(s_threads[i].id, s_detail.id) == 0) {
+      bool changed = s_detail.state != s_threads[i].state || s_detail.pending != s_threads[i].pending ||
+                     s_detail.updated != s_threads[i].updated;
       s_detail.state = s_threads[i].state;
       s_detail.pending = s_threads[i].pending;
-      if (s_detail_window && window_stack_contains_window(s_detail_window) && !s_detail_loading) detail_layout();
+      s_detail.updated = s_threads[i].updated;
+      if (detail_open() && !s_detail_loading) {
+        detail_layout();
+        if (changed) send_cmd(CMD_DETAIL, s_detail.id, NULL);
+      }
     }
   }
   if (vibe == 2) vibes_double_pulse();
@@ -512,7 +536,7 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
       copy_str(it, MESSAGE_KEY_Title, t->title, TITLE_LEN);
       t->state = get_int(it, MESSAGE_KEY_State, 0);
       t->pending = get_int(it, MESSAGE_KEY_Pending, 0);
-      t->ago = get_int(it, MESSAGE_KEY_Ago, 0);
+      t->updated = get_int(it, MESSAGE_KEY_Ago, 0);
       if (i + 1 > s_incoming_count) s_incoming_count = i + 1;
       break;
     }
@@ -566,6 +590,8 @@ static void init(void) {
   app_message_open(4096, 1024);
   // Without this the firmware delivers no touch to third-party apps at all.
   app_touch_navigation_enable(true);
+  tick_timer_service_subscribe(MINUTE_UNIT, minute_tick);
+  app_timer_register(10000, detail_refresh_tick, NULL);
 
   s_list_window = window_create();
   window_set_window_handlers(s_list_window, (WindowHandlers){ .load = list_load, .unload = list_unload });

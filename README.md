@@ -4,7 +4,7 @@
 
 A watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that shows your T3 Code threads and lets you answer them.
 
-- **Thread list**: threads that need you come first, then running ones, then the most recent. Each row shows its state (working, needs you, done, failed) and how long ago it changed. The list refreshes every 10 s while the app is open. The watch buzzes when a thread finishes (one pulse) or starts waiting on you (two pulses).
+- **Thread list**: threads that need you come first, then running ones, then the most recent. Each row shows its state (working, needs you, done, failed) and how long ago it changed. The list refreshes every 5 s while the app is open, and the "ago" times tick over each minute. An open thread reloads its reply when it changes and every 10 s while it works. The watch buzzes when a thread finishes (one pulse) or starts waiting on you (two pulses).
 - **Thread view**: the agent's latest reply, cleaned up for the watch's fonts.
 - **Replies**: dictate a reply or pick a canned one. Busy threads queue it as their next turn. Pending approvals get Approve and Deny. Running threads get Stop.
 - **Touch**: drag to scroll, tap a row to open it, swipe right to go back, swipe left to select, and tap a thread's text to reply. The buttons still work. Needs Touch turned on in the watch's settings.
