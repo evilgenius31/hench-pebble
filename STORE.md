@@ -38,7 +38,7 @@ T3 Client for Pebble puts your T3 Code threads on your watch.
 
 Your phone talks to your T3 Code server directly over T3 Connect. There is no third-party server in between, and your access token stays on your phone.
 
-Setup: in T3 Code, open Settings > Sharing and access > Authorized clients and create a pairing link. Open this app's settings on your phone and paste the link, or the code and your server address.
+Setup: in T3 Code, open Settings > Sharing and access > Authorized clients and create a pairing link. Press Show link, choose T3 Connect, and scan or copy the link. Open this app's settings on your phone and paste it.
 
 Want to look around first? Enter DEMO as the pairing code to try the app with sample threads.
 
