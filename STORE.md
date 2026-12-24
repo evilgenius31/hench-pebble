@@ -13,7 +13,8 @@ wsl bash tools/store_shots.sh gabbro                # builds/store/gabbro/*.png
 
 | Field | Value |
 | --- | --- |
-| Name | T3 Client for Pebble |
+| Name | Hench, powered by T3 |
+| Name on the watch | Hench |
 | Type | Watchapp |
 | Category | Tools & Utilities |
 | Platforms | Pebble Time 2 (emery), Pebble Round 2 (gabbro) |
@@ -28,9 +29,9 @@ Check on your T3 Code agents, approve requests and reply by voice, from your wri
 
 ## Description
 
-Unofficial app. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. T3 Code and T3 Connect are trademarks of T3 Tools, Inc.
+Hench is an unofficial app, powered by T3. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. T3, T3 Code and T3 Connect are trademarks of T3 Tools, Inc.
 
-T3 Client for Pebble puts your T3 Code threads on your watch.
+Hench puts your T3 Code threads on your watch. Your agents do the work; you give the orders from your wrist.
 
 - See every thread with its status: working, needs approval, needs input, done or failed.
 - Feel a vibration when an agent needs you or finishes.

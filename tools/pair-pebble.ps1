@@ -28,4 +28,4 @@ if ($address) {
 }
 Write-Host "Pairing code:    $code   (works once, expires in 10 minutes)"
 Write-Host ''
-Write-Host 'Enter both in the Pebble app: Core app > T3 Client for Pebble > Settings.'
+Write-Host 'Enter both in the Pebble app: Core app > Hench > Settings.'

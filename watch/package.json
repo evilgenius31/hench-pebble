@@ -1,14 +1,14 @@
 {
   "name": "t3-pebble",
   "author": "evilgenius31",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "keywords": [
     "pebble-app"
   ],
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "T3 Client for Pebble",
+    "displayName": "Hench",
     "uuid": "afc5db29-d0af-4750-a26a-e8e43d2d41f1",
     "sdkVersion": "3",
     "enableMultiJS": true,

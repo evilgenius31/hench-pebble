@@ -1,4 +1,4 @@
-// T3 Client for Pebble: thread status, last reply, dictated replies, approvals.
+// Hench, powered by T3: thread status, last reply, dictated replies, approvals.
 #include <pebble.h>
 
 // --- protocol (matches src/pkjs/index.js) ---
