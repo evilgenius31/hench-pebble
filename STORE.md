@@ -29,6 +29,7 @@ Submit at https://developer.repebble.com/dashboard (sign in with Google, GitHub 
 | Support | https://github.com/evilgenius31/hench-pebble/issues (put it in the description; the form has no support field) |
 | Donations | https://ko-fi.com/EvilGeniusSoftware |
 | Visibility | Listed |
+| Listing | https://apps.repebble.com/e8fcca5500f24eb99a5dcda1 |
 
 ## Short description
 
