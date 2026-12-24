@@ -93,7 +93,6 @@ static const char *state_label(uint8_t state, uint8_t pending) {
   }
 }
 
-#ifndef PBL_ROUND
 static GColor state_color(uint8_t state) {
 #ifdef PBL_COLOR
   switch (state) {
@@ -107,7 +106,6 @@ static GColor state_color(uint8_t state) {
   return GColorWhite;
 #endif
 }
-#endif
 
 static void format_ago(int32_t secs, char *buf, size_t n) {
   if (secs < 60) snprintf(buf, n, "now");
@@ -527,7 +525,31 @@ static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *da
     snprintf(sub, sizeof(sub), "%s - %s", state_label(t->state, t->pending), ago);
   }
 #ifdef PBL_ROUND
-  menu_cell_basic_draw(ctx, cell, t->title, sub, NULL);
+  // Centered rows that fit the circle, with the status dot just left of the title.
+  // Only the focused row has room for the status line.
+  bool selected = menu_cell_layer_is_highlighted(cell);
+  GFont tf = fonts_get_system_font(selected || s_big ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD);
+  int16_t dot = 10, gap = 6, inset = 26;
+  int16_t maxw = b.size.w - 2 * inset - dot - gap;
+  int16_t lh = (selected || s_big) ? 30 : 22;
+  GSize ts = graphics_text_layout_get_content_size(t->title, tf, GRect(0, 0, maxw, lh),
+                                                   GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft);
+  int16_t tw = ts.w < maxw ? ts.w : maxw;
+  int16_t x0 = (b.size.w - (dot + gap + tw)) / 2;
+  int16_t ty = selected ? 4 : (b.size.h - lh) / 2 - 2;
+  GPoint c = GPoint(x0 + dot / 2, ty + lh / 2 + 3);
+  graphics_context_set_fill_color(ctx, state_color(t->state));
+  graphics_fill_circle(ctx, c, 5);
+  if (selected) {
+    graphics_context_set_stroke_color(ctx, GColorWhite);
+    graphics_draw_circle(ctx, c, 6);
+  }
+  graphics_draw_text(ctx, t->title, tf, GRect(x0 + dot + gap, ty, tw + 2, lh),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  if (selected) {
+    graphics_draw_text(ctx, sub, fonts_get_system_font(FONT_KEY_GOTHIC_18), GRect(inset, ty + lh, b.size.w - 2 * inset, 22),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  }
 #else
   bool selected = menu_cell_layer_is_highlighted(cell);
   graphics_context_set_fill_color(ctx, state_color(t->state));

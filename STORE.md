@@ -19,7 +19,7 @@ Submit at https://developer.repebble.com/dashboard (sign in with Google, GitHub 
 
 | Field | Value |
 | --- | --- |
-| App name | Hench, powered by T3 |
+| App name | Hench |
 | Name on the watch | Hench |
 | Type | Watchapp (set by the .pbw) |
 | Category | Tools & Utilities |
