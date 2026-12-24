@@ -1,4 +1,4 @@
-// Phone side of T3 for Pebble: pairing, polling thread status, and relaying commands.
+// Phone side of Hench: pairing, polling thread status, and relaying commands.
 var T3 = require('./t3');
 var configPage = require('./config');
 var Demo = require('./demo');
@@ -8,8 +8,9 @@ var CMD = {
   LIST: 1, DETAIL: 2, SEND: 3, APPROVE: 4, DENY: 5, STOP: 6, PROJECTS: 7, NEW_CHAT: 8,
   // phone -> watch
   LIST_BEGIN: 10, ITEM: 11, LIST_END: 12, DETAIL_REPLY: 13, RESULT: 14, ERROR: 15,
-  PROJ_BEGIN: 16, PROJ: 17, PROJ_END: 18, CREATED: 19
+  PROJ_BEGIN: 16, PROJ: 17, PROJ_END: 18, CREATED: 19, PREFS: 20
 };
+var WARN_DAYS = 3;
 var MAX_THREADS = 20;
 var MAX_PROJECTS = 12;
 var POLL_MS = 5000;
@@ -25,8 +26,27 @@ function settings() {
   return {
     url: localStorage.getItem('t3_url') || '',
     token: localStorage.getItem('t3_token') || '',
-    expiresAt: parseInt(localStorage.getItem('t3_expires') || '0', 10)
+    expiresAt: parseInt(localStorage.getItem('t3_expires') || '0', 10),
+    key: readKey(),
+    big: localStorage.getItem('t3_big') === '1'
   };
+}
+
+// The DPoP key a renewing pairing is bound to (a JWK with its private part).
+function readKey() {
+  try { return JSON.parse(localStorage.getItem('t3_key') || 'null'); } catch (e) { return null; }
+}
+
+function saveToken(token, expiresAt) {
+  localStorage.setItem('t3_token', token);
+  localStorage.setItem('t3_expires', String(expiresAt || 0));
+}
+
+function forgetPairing() {
+  localStorage.removeItem('t3_token');
+  localStorage.removeItem('t3_expires');
+  localStorage.removeItem('t3_key');
+  client = null;
 }
 
 var demo = null;
@@ -36,7 +56,7 @@ function makeClient() {
     return client;
   }
   var s = settings();
-  client = s.url && s.token ? new T3({ url: s.url, token: s.token }) : null;
+  client = s.url && s.token ? new T3({ url: s.url, token: s.token, key: s.key, onToken: saveToken }) : null;
   return client;
 }
 
@@ -68,16 +88,29 @@ function showError(text) {
 
 function needClient() {
   if (client || makeClient()) return true;
-  showError('Open the T3 app settings on your phone and pair with T3 Code.');
+  showError('Not paired yet. On your phone, open the Pebble app, then Hench\'s settings, and paste a pairing link from T3 Code.');
   return false;
 }
 
 function handleAuthError(err) {
-  if (err && err.auth) {
-    localStorage.removeItem('t3_token');
-    client = null;
-  }
+  if (err && err.auth) forgetPairing();
   showError(err ? err.message : 'Unknown error');
+}
+
+// Older pairings (bearer tokens) still expire after 30 days: warn once per launch near the end.
+var warnedExpiry = false;
+function warnIfExpiring() {
+  var s = settings();
+  if (warnedExpiry || s.key || !s.expiresAt || localStorage.getItem('t3_demo') === '1') return;
+  var days = Math.ceil((s.expiresAt - Date.now()) / 86400000);
+  if (days > WARN_DAYS) return;
+  warnedExpiry = true;
+  showError('Pairing ends in ' + (days <= 1 ? 'a day' : days + ' days') +
+    '. Pair again from Hench\'s settings and it will renew itself from then on.');
+}
+
+function sendPrefs() {
+  send({ Cmd: CMD.PREFS, State: settings().big ? 1 : 0 });
 }
 
 // --- thread list ---
@@ -85,7 +118,7 @@ function refreshList(force) {
   if (!needClient()) return;
   client.listThreads(MAX_THREADS, function (err, list) {
     if (err) return handleAuthError(err);
-    var now = Date.now();
+    warnIfExpiring();
     var vibe = 0;
     threads = {};
     for (var i = 0; i < list.length; i++) {
@@ -212,6 +245,7 @@ function newChat(projectId, text) {
 }
 
 Pebble.addEventListener('ready', function () {
+  sendPrefs();
   makeClient();
   refreshList(true);
   startPolling();
@@ -236,6 +270,8 @@ Pebble.addEventListener('showConfiguration', function () {
   Pebble.openURL(configPage.url({
     url: s.url,
     paired: !!s.token,
+    renews: !!(s.token && s.key),
+    big: s.big,
     demo: localStorage.getItem('t3_demo') === '1',
     expires: s.expiresAt ? new Date(s.expiresAt).toDateString() : ''
   }));
@@ -248,11 +284,13 @@ Pebble.addEventListener('webviewclosed', function (e) {
   try { data = JSON.parse(decodeURIComponent(e.response)); } catch (x) {
     try { data = JSON.parse(e.response); } catch (y) { return showError('Could not read the settings page reply.'); }
   }
+  if (typeof data.big === 'boolean') {
+    localStorage.setItem('t3_big', data.big ? '1' : '0');
+    sendPrefs();
+  }
   if (data.unpair) {
     localStorage.removeItem('t3_demo');
-    localStorage.removeItem('t3_token');
-    localStorage.removeItem('t3_expires');
-    client = null;
+    forgetPairing();
     return showError('Unpaired. Open settings to pair again.');
   }
   var parsed = T3.parsePairing(data.code || '');
@@ -273,14 +311,19 @@ Pebble.addEventListener('webviewclosed', function (e) {
     makeClient();
     return refreshList(true);
   }
-  showError('Pairing with ' + url.replace(/^https?:\/\//, '') + '...');
-  var c = new T3({ url: url });
-  c.pair(parsed.code, 'Pebble', function (err, res) {
+  showError('Pairing...');
+  // A key-bound (DPoP) pairing renews itself; fall back to a plain 30-day token if signing isn't possible.
+  var key = null;
+  try { if (T3.DPoP.supported) key = T3.DPoP.generateKey(); } catch (x) { key = null; }
+  var c = new T3({ url: url, key: key });
+  c.pair(parsed.code, 'Hench (Pebble)', function (err, res) {
     if (err) return showError(err.message);
     localStorage.removeItem('t3_demo');
     demo = null;
-    localStorage.setItem('t3_token', res.token);
-    localStorage.setItem('t3_expires', String(res.expiresAt || 0));
+    saveToken(res.token, res.expiresAt);
+    if (key && res.bound) localStorage.setItem('t3_key', JSON.stringify(key));
+    else localStorage.removeItem('t3_key');
+    warnedExpiry = false;
     makeClient();
     lastSent = '';
     result(true, 'Paired with T3 Code');

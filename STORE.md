@@ -4,7 +4,7 @@ Text and assets for the store submission. Regenerate the assets with:
 
 ```sh
 python tools/make_icon.py --store builds/store     # icon_48.png, icon_144.png
-wsl bash tools/build.sh                             # builds/t3-pebble.pbw
+wsl bash tools/build.sh                             # builds/hench.pbw
 wsl bash tools/store_shots.sh emery                 # builds/store/emery/*.png
 wsl bash tools/store_shots.sh gabbro                # builds/store/gabbro/*.png
 ```
@@ -18,8 +18,8 @@ wsl bash tools/store_shots.sh gabbro                # builds/store/gabbro/*.png
 | Type | Watchapp |
 | Category | Tools & Utilities |
 | Platforms | Pebble Time 2 (emery), Pebble Round 2 (gabbro) |
-| Source | https://github.com/evilgenius31/t3-pebble |
-| Support | https://github.com/evilgenius31/t3-pebble/issues |
+| Source | https://github.com/evilgenius31/hench-pebble |
+| Support | https://github.com/evilgenius31/hench-pebble/issues |
 | Donations | https://ko-fi.com/EvilGeniusSoftware |
 | Configurable | Yes (pairing page) |
 
@@ -39,10 +39,13 @@ Hench puts your T3 Code threads on your watch. Your agents do the work; you give
 - Reply by dictation or pick a quick answer such as "Continue" or "Looks good, commit and push".
 - Start a new chat by voice: swipe left on the thread list, pick a project and speak.
 - Touch support: swipe and tap on Pebble Time 2 and Pebble Round 2.
+- Stays paired: the pairing renews itself as long as you use Hench at least once a month.
+- Larger text option, and clear messages when your phone or computer can't be reached.
+- Tip: set Hench as a Quick Launch app (Settings > Quick Launch on the watch) to open it with one press.
 
 Your phone talks to your T3 Code server directly over T3 Connect. There is no third-party server in between, and your access token stays on your phone.
 
-Setup: in T3 Code, open Settings > Sharing and access > Authorized clients and create a pairing link. Press Show link, choose T3 Connect, and scan or copy the link. Open this app's settings on your phone and paste it.
+Setup: in T3 Code, open Settings > Sharing and access > Authorized clients and create a pairing link. Press Show link, choose T3 Connect, and scan or copy the link. Open this app's settings on your phone and paste it. Copy the link rather than opening it, so the one-time code isn't used up.
 
 Want to look around first? Enter DEMO as the pairing code to try the app with sample threads.
 

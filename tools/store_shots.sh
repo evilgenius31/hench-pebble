@@ -19,7 +19,7 @@ for i in $(seq 1 20); do
   [ -n "$PORT" ] && [ "$PAGE" -nt "$LOG" ] && break
   PORT=; sleep 0.5
 done
-JSON=$(python3 -c 'import json,urllib.parse;print(urllib.parse.quote(json.dumps({"url":"","code":"DEMO"})))')
+JSON=$(python3 -c 'import json,urllib.parse;print(urllib.parse.quote(json.dumps({"url":"","code":"DEMO","big":False})))')
 for i in $(seq 1 20); do curl -s -m 5 -o /dev/null "http://localhost:$PORT/close?$JSON" && break; sleep 0.5; done
 ( sleep 8; kill $CFG 2>/dev/null ) & wait $CFG 2>/dev/null; rm -f "$LOG"
 shot() { sleep "$2"; pebble screenshot --emulator "$P" --no-open "$OUT/$1.png" >/dev/null 2>&1; }

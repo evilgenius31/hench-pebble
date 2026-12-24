@@ -5,5 +5,5 @@ export PATH=$HOME/.local/bin:$PATH
 cd "$(dirname "$0")/../watch"
 pebble build
 mkdir -p ../builds
-cp build/watch.pbw ../builds/t3-pebble.pbw 2>/dev/null || cp build/*.pbw ../builds/t3-pebble.pbw
-ls -la ../builds/t3-pebble.pbw
+cp build/watch.pbw ../builds/hench.pbw 2>/dev/null || cp build/*.pbw ../builds/hench.pbw
+ls -la ../builds/hench.pbw

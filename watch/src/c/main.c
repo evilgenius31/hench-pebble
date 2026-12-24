@@ -7,7 +7,8 @@ enum {
   CMD_PROJECTS = 7, CMD_NEW_CHAT = 8,
   CMD_LIST_BEGIN = 10, CMD_ITEM = 11, CMD_LIST_END = 12, CMD_DETAIL_REPLY = 13,
   CMD_RESULT = 14, CMD_ERROR = 15,
-  CMD_PROJ_BEGIN = 16, CMD_PROJ = 17, CMD_PROJ_END = 18, CMD_CREATED = 19
+  CMD_PROJ_BEGIN = 16, CMD_PROJ = 17, CMD_PROJ_END = 18, CMD_CREATED = 19,
+  CMD_PREFS = 20   // State = 1 for larger text
 };
 enum { ST_IDLE, ST_WORKING, ST_WAITING, ST_DONE, ST_FAILED, ST_STOPPED };
 enum { PEND_NONE, PEND_APPROVAL, PEND_QUESTION, PEND_SIGNIN };
@@ -34,6 +35,14 @@ static Thread s_incoming[MAX_THREADS];   // list being received
 static int s_incoming_count;
 static bool s_loaded;
 static char s_message[MSG_LEN] = "Loading...";
+static bool s_heard;           // any message from the phone since launch
+static bool s_big;             // larger text, set on the settings page
+#define PERSIST_BIG 1
+#define F_TITLE fonts_get_system_font(s_big ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD)
+#define F_BODY fonts_get_system_font(s_big ? FONT_KEY_GOTHIC_24 : FONT_KEY_GOTHIC_18)
+#define F_SUB fonts_get_system_font(s_big ? FONT_KEY_GOTHIC_18 : FONT_KEY_GOTHIC_14)
+#define MSG_NO_PHONE "Can't reach your phone.\n\nKeep it nearby, with Bluetooth on and the Pebble app running."
+#define MSG_WAITING "Waiting for your phone...\n\nMake sure Bluetooth is on and the Pebble app is running."
 
 // Detail view state.
 static Thread s_detail;
@@ -186,12 +195,12 @@ static void detail_load(Window *window) {
   scroll_layer_set_shadow_hidden(s_scroll, true);
 
   s_header_layer = text_layer_create(GRect(0, 0, b.size.w, 40));
-  text_layer_set_font(s_header_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD));
+  text_layer_set_font(s_header_layer, F_TITLE);
   text_layer_set_text_alignment(s_header_layer, PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft));
   text_layer_set_background_color(s_header_layer, GColorClear);
 
   s_body_layer = text_layer_create(GRect(0, 40, b.size.w, 2000));
-  text_layer_set_font(s_body_layer, fonts_get_system_font(FONT_KEY_GOTHIC_18));
+  text_layer_set_font(s_body_layer, F_BODY);
   text_layer_set_text_alignment(s_body_layer, PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft));
   text_layer_set_background_color(s_body_layer, GColorClear);
 
@@ -422,7 +431,7 @@ static void new_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *dat
   }
   GRect b = layer_get_bounds(cell);
   const char *msg = s_new_state == NEW_LOADING ? "New chat\n\nLoading projects..." : s_new_msg;
-  graphics_draw_text(ctx, msg, fonts_get_system_font(FONT_KEY_GOTHIC_18),
+  graphics_draw_text(ctx, msg, F_BODY,
                      grect_inset(b, GEdgeInsets(6, PBL_IF_ROUND_ELSE(24, 8))),
                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
@@ -479,14 +488,32 @@ static uint16_t list_rows(MenuLayer *m, uint16_t section, void *ctx) {
 }
 
 static int16_t list_height(MenuLayer *m, MenuIndex *idx, void *ctx) {
-  if (s_count == 0) return PBL_IF_ROUND_ELSE(120, 110);
-  return PBL_IF_ROUND_ELSE(menu_layer_is_index_selected(m, idx) ? 64 : 44, 46);
+  if (s_count == 0) return PBL_IF_ROUND_ELSE(s_big ? 160 : 120, s_big ? 150 : 110);
+  return PBL_IF_ROUND_ELSE(menu_layer_is_index_selected(m, idx) ? 64 : 44, s_big ? 60 : 46);
+}
+
+// A small "+" tab peeking in from the right edge: the new-chat panel you pull in with a swipe left.
+static Layer *s_tab_layer;
+
+static void tab_update(Layer *layer, GContext *ctx) {
+  GRect b = layer_get_bounds(layer);
+  graphics_context_set_fill_color(ctx, PBL_IF_COLOR_ELSE(GColorDarkGray, GColorBlack));
+  graphics_fill_rect(ctx, GRect(0, 0, b.size.w + 8, b.size.h), 7, GCornersLeft);
+  graphics_context_set_stroke_color(ctx, GColorWhite);
+  graphics_context_set_stroke_width(ctx, 2);
+  int16_t cx = b.size.w / 2 + 1, cy = b.size.h / 2;
+  graphics_draw_line(ctx, GPoint(cx - 4, cy), GPoint(cx + 4, cy));
+  graphics_draw_line(ctx, GPoint(cx, cy - 4), GPoint(cx, cy + 4));
+}
+
+static void tab_refresh(void) {
+  if (s_tab_layer) layer_set_hidden(s_tab_layer, s_count == 0);
 }
 
 static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *data) {
   GRect b = layer_get_bounds(cell);
   if (s_count == 0) {
-    graphics_draw_text(ctx, s_message, fonts_get_system_font(FONT_KEY_GOTHIC_18),
+    graphics_draw_text(ctx, s_message, F_BODY,
                        grect_inset(b, GEdgeInsets(6, PBL_IF_ROUND_ELSE(24, 8))),
                        GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
     return;
@@ -504,15 +531,16 @@ static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *da
 #else
   bool selected = menu_cell_layer_is_highlighted(cell);
   graphics_context_set_fill_color(ctx, state_color(t->state));
-  graphics_fill_circle(ctx, GPoint(11, 15), 5);
+  int16_t cy = s_big ? 19 : 15;
+  graphics_fill_circle(ctx, GPoint(11, cy), 5);
   if (selected) {
     graphics_context_set_stroke_color(ctx, GColorWhite);
-    graphics_draw_circle(ctx, GPoint(11, 15), 6);
+    graphics_draw_circle(ctx, GPoint(11, cy), 6);
   }
-  graphics_draw_text(ctx, t->title, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
-                     GRect(22, 2, b.size.w - 26, 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
-  graphics_draw_text(ctx, sub, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(22, 24, b.size.w - 26, 18), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  graphics_draw_text(ctx, t->title, F_TITLE,
+                     GRect(22, 2, b.size.w - 40, s_big ? 30 : 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+  graphics_draw_text(ctx, sub, F_SUB,
+                     GRect(22, s_big ? 32 : 24, b.size.w - 40, s_big ? 24 : 18), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 #endif
 }
 
@@ -546,10 +574,18 @@ static void list_load(Window *window) {
 #endif
   menu_layer_set_click_config_onto_window(s_list_menu, window);
   layer_add_child(root, menu_layer_get_layer(s_list_menu));
+  GRect rb = layer_get_bounds(root);
+  int16_t tw = 15, th = 44;
+  s_tab_layer = layer_create(GRect(rb.size.w - tw, (rb.size.h - th) / 2, tw, th));
+  layer_set_update_proc(s_tab_layer, tab_update);
+  layer_add_child(root, s_tab_layer);
+  tab_refresh();
   touch_attach(window, TW_LIST);
 }
 
 static void list_unload(Window *window) {
+  layer_destroy(s_tab_layer);
+  s_tab_layer = NULL;
   menu_layer_destroy(s_list_menu);
   s_list_menu = NULL;
 }
@@ -643,6 +679,7 @@ static void on_list_end(int vibe) {
   }
   memcpy(s_threads, s_incoming, sizeof(Thread) * s_incoming_count);
   s_count = s_incoming_count;
+  tab_refresh();
   s_loaded = true;
   if (s_count == 0) snprintf(s_message, sizeof(s_message), "No threads yet.");
   if (s_list_menu) {
@@ -672,9 +709,49 @@ static void on_list_end(int vibe) {
   else if (vibe == 1) vibes_short_pulse();
 }
 
+// --- phone connection ---
+static void show_list_message(const char *msg) {
+  snprintf(s_message, sizeof(s_message), "%s", msg);
+  s_count = 0;
+  tab_refresh();
+  if (s_list_menu) menu_layer_reload_data(s_list_menu);
+}
+
+static void phone_connection(bool connected) {
+  if (connected) {
+    show_list_message("Loading...");
+    send_cmd(CMD_LIST, NULL, NULL);
+    return;
+  }
+  show_list_message(MSG_NO_PHONE);
+  if (s_detail_window && window_stack_contains_window(s_detail_window)) toast("Phone disconnected", 4000);
+}
+
+static void phone_wait_timeout(void *data) {
+  if (s_heard || s_count > 0) return;
+  show_list_message(connection_service_peek_pebble_app_connection() ? MSG_WAITING : MSG_NO_PHONE);
+}
+
+static void apply_prefs(bool big) {
+  if (big == s_big) return;
+  s_big = big;
+  persist_write_bool(PERSIST_BIG, big);
+  if (s_list_menu) menu_layer_reload_data(s_list_menu);
+  if (s_new_menu) menu_layer_reload_data(s_new_menu);
+  if (s_detail_window && window_stack_contains_window(s_detail_window)) {
+    text_layer_set_font(s_header_layer, F_TITLE);
+    text_layer_set_font(s_body_layer, F_BODY);
+    detail_layout();
+  }
+}
+
 static void inbox_received(DictionaryIterator *it, void *ctx) {
   int cmd = get_int(it, MESSAGE_KEY_Cmd, 0);
+  s_heard = true;
   switch (cmd) {
+    case CMD_PREFS:
+      apply_prefs(get_int(it, MESSAGE_KEY_State, 0) == 1);
+      break;
     case CMD_LIST_BEGIN:
       s_incoming_count = 0;
       break;
@@ -774,6 +851,10 @@ static void init(void) {
   app_message_open(4096, 1024);
   // Without this the firmware delivers no touch to third-party apps at all.
   app_touch_navigation_enable(true);
+  s_big = persist_exists(PERSIST_BIG) && persist_read_bool(PERSIST_BIG);
+  connection_service_subscribe((ConnectionHandlers){ .pebble_app_connection_handler = phone_connection });
+  if (!connection_service_peek_pebble_app_connection()) snprintf(s_message, sizeof(s_message), MSG_NO_PHONE);
+  app_timer_register(8000, phone_wait_timeout, NULL);
   tick_timer_service_subscribe(MINUTE_UNIT, minute_tick);
   app_timer_register(10000, detail_refresh_tick, NULL);
 

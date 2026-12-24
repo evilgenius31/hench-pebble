@@ -15,17 +15,20 @@ Hench is a watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that 
 - **Thread view**: the agent's latest reply, cleaned up for the watch's fonts.
 - **Replies**: dictate a reply or pick a canned one. Busy threads queue it as their next turn. Pending approvals get Approve and Deny. Running threads get Stop.
 - **New chat**: on the thread list, swipe left (or hold Select). Pick a project if you have more than one, dictate the first message, and the new thread opens. It uses the project's default model, or the model and access mode of the latest chat you started there.
-- **Touch**: drag to scroll, tap a row to open it, swipe right to go back, swipe left for a new chat on the list (select on other screens), and tap a thread's text to reply. The buttons still work. Needs Touch turned on in the watch's settings.
+- **Touch**: drag to scroll, tap a row to open it, swipe right to go back, swipe left for a new chat on the list (the **+** tab on the list's right edge is a reminder; select on other screens), and tap a thread's text to reply. The buttons still work. Needs Touch turned on in the watch's settings.
+- **Larger text**: a switch on the settings page.
+- **Plain-language problems**: the watch says when it can't reach your phone (Bluetooth off, Pebble app closed) or your computer (asleep, T3 Code or T3 Connect off).
+- **Quick Launch**: on the watch, Settings > Quick Launch can open Hench from a long press of a button.
 
 There is no extra server. The phone half (PebbleKit JS in the Core app) talks to T3 Code directly, the same way T3's mobile app does. It works anywhere when T3 Connect is on, because the tunnel gives your computer an HTTPS address.
 
 ## Pairing
 
 1. In T3 Code on your computer, go to **Settings > Sharing and access > Authorized clients** and create a pairing link. Turn on T3 Connect first so the link uses an address your phone can reach from anywhere. If you choose scopes, `orchestration:read` and `orchestration:operate` are all the app needs.
-2. On the new link, press **Show link** and choose **T3 Connect** under *Reach this machine via*. Then scan the QR code with your phone camera, or press **Copy link** and get it to your phone. The link looks like `https://app.t3.codes/pair?host=…#token=…` and carries both your server address and the code.
+2. On the new link, press **Show link** and choose **T3 Connect** under *Reach this machine via*. Then press **Copy link** and get it to your phone, or point your phone camera at the QR code, long-press the link that appears and choose **Copy**. Copy it rather than opening it: if the link opens in a browser or in T3 Code's own app and you add it there, its one-time code is used up. The link looks like `https://app.t3.codes/pair?host=…#token=…` and carries both your server address and the code.
 3. In the Core app, open Hench → Settings, paste the link, and tap Save. If you only have a code, paste it and fill in Server address too: it's the address shown under T3 Connect in that same picker (`tools/pair-pebble.ps1` also prints it).
 
-A link works once and expires after a few minutes. It gets the app a 30-day token. Revoke it any time from T3 Code's settings or with `t3 auth session list` / `t3 auth session revoke <id>`.
+A link works once and expires after a few minutes. Hench binds the pairing to a key it creates on your phone (DPoP), so it renews itself: it stays paired as long as you open Hench at least once every 30 days. If the phone can't sign requests, Hench falls back to a plain 30-day token and warns you on the watch a few days before it ends. Revoke it any time from T3 Code's settings or with `t3 auth session list` / `t3 auth session revoke <id>`.
 
 **From a terminal instead:** `tools/pair-pebble.ps1` (Windows, from a clone of this repo) prints your T3 Connect address and a code limited to those two scopes. Enter both on the settings page. Anyone with T3's `t3` command can also run `t3 pair --scope orchestration:read --scope orchestration:operate` and paste the printed pairing URL. That URL only works on your phone if it isn't a `127.0.0.1` address.
 
@@ -37,7 +40,8 @@ PebbleKit JS only runs while the watch app is open, so the app can't alert you i
 
 | What | Endpoint |
 |---|---|
-| Pair | `POST /oauth/token`, token exchange of the pairing code (`environment-bootstrap` subject type) |
+| Pair | `POST /oauth/token`, token exchange of the pairing code (`environment-bootstrap` subject type), with a `DPoP` proof header (ES256) so the token is key-bound |
+| Stay paired | Key-bound tokens last an hour. Before one runs out, `POST /oauth/token` again with the current token as an `access_token` subject and a fresh proof; each renewal extends the 30-day session. Every request carries `Authorization: DPoP <token>` plus a proof; the WebSocket takes its proof as a `dpop` query parameter (`htu` with an `http(s)` scheme) |
 | Thread list | `GET /api/orchestration/shell` with header `x-t3-orchestration-protocol: 2` |
 | Latest reply | `GET /api/orchestration/threads/:id/bounded?...` → `projection.messages` |
 | Commands | `POST /api/auth/websocket-ticket/rpc`, then WebSocket `/ws?wsTicket=…&orchestrationProtocol=2`, Effect RPC JSON `{"_tag":"Request","tag":"orchestration.dispatchCommand",…}` with `message.dispatch`, `runtime-request.respond` or `thread.stop` |
@@ -49,10 +53,12 @@ None of this is a documented public API. It was read from T3 Code 0.1.16 (orches
 
 ```sh
 # WSL, Pebble SDK 4.33.1
-MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash /mnt/c/Projects/t3-pebble/tools/build.sh   # -> builds/t3-pebble.pbw
+MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash /mnt/c/Projects/t3-pebble/tools/build.sh   # -> builds/hench.pbw
 
 # The phone client against a live server (validates commands on a made-up thread id; sends nothing real)
 node tools/test_t3.mjs <serverUrl> <pairingCode>
+node tools/test_dpop.mjs                                 # DPoP signer vs Node's crypto and RFC 6979
+node tools/test_dpop_live.mjs <serverUrl> <pairingCode>  # key-bound pairing, WebSocket proof, renewal
 
 # Emulator: install, pair through the settings hook, screenshot to builds/shots
 MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash /mnt/c/Projects/t3-pebble/tools/emu_test.sh emery <serverUrl> <pairingCode>
@@ -62,7 +68,7 @@ The emulator can't inject touches or dictation, so test those on the watch.
 
 ## Security
 
-A paired watch can send prompts to your agents, which run on your computer with whatever access their threads have. Keep the pairing code private. If you lose the phone, revoke the "Pebble" session with `t3 auth session revoke`.
+A paired watch can send prompts to your agents, which run on your computer with whatever access their threads have. Keep the pairing code private. If you lose the phone, revoke the "Hench (Pebble)" session in T3 Code's settings or with `t3 auth session revoke`.
 
 ## Support
 

@@ -9,10 +9,19 @@
 // The environment is injected so tests can supply Node's fetch-backed shims.
 
 var PROTOCOL = '2';
+var DPoP = require('./dpop.js');
+var RENEW_EARLY_MS = 5 * 60 * 1000;
 
 function T3(opts) {
   this.base = T3.normalizeUrl(opts.url);
   this.token = opts.token || null;
+  // With a key (a P-256 JWK), the pairing is DPoP-bound: every request is
+  // signed, and the short-lived token renews itself. onToken(token, expiresAt)
+  // lets the caller save each renewed token.
+  this.key = opts.key || null;
+  this.onToken = opts.onToken || null;
+  this.expiresAt = this.token ? jwtExpiryMs(this.token) : null;
+  this.renewing = null;
   this.XHR = opts.XMLHttpRequest || (typeof XMLHttpRequest !== 'undefined' ? XMLHttpRequest : null);
   this.WS = opts.WebSocket || (typeof WebSocket !== 'undefined' ? WebSocket : null);
   this.timeoutMs = opts.timeoutMs || 15000;
@@ -79,8 +88,50 @@ function jwtExpiryMs(token) {
   }
 }
 
-// cb(err, json, status)
+// cb(err, json, status). Renews a key-bound token first when it is about to expire.
 T3.prototype.request = function (method, path, body, headers, cb) {
+  var self = this;
+  this.ensureFresh(function (err) {
+    if (err) return cb(err);
+    self.rawRequest(method, path, body, headers, cb);
+  });
+};
+
+T3.prototype.ensureFresh = function (cb) {
+  if (!this.key || !this.token || !this.expiresAt || this.expiresAt - Date.now() > RENEW_EARLY_MS) return cb(null);
+  this.renew(cb);
+};
+
+// Trade the current key-bound token for a fresh one. Concurrent callers share one renewal.
+T3.prototype.renew = function (cb) {
+  var self = this;
+  if (this.renewing) return this.renewing.push(cb);
+  this.renewing = [cb];
+  var body = formEncode({
+    grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+    subject_token: this.token,
+    subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+    requested_token_type: 'urn:ietf:params:oauth:token-type:access_token'
+  });
+  this.rawRequest('POST', '/oauth/token', body, { 'content-type': 'application/x-www-form-urlencoded' }, function (err, json) {
+    if (!err && (!json || !json.access_token)) err = new Error('No token in renewal reply');
+    if (err) {
+      if (err.status === 400 || err.status === 401) {
+        err.auth = true;
+        err.message = 'Pairing expired. Pair again in settings.';
+      }
+    } else {
+      self.token = json.access_token;
+      self.expiresAt = jwtExpiryMs(json.access_token);
+      if (self.onToken) self.onToken(self.token, self.expiresAt);
+    }
+    var waiting = self.renewing;
+    self.renewing = null;
+    for (var i = 0; i < waiting.length; i++) waiting[i](err || null);
+  });
+};
+
+T3.prototype.rawRequest = function (method, path, body, headers, cb) {
   var self = this;
   var xhr = new this.XHR();
   var done = false;
@@ -91,7 +142,15 @@ T3.prototype.request = function (method, path, body, headers, cb) {
   }
   xhr.open(method, this.base + path, true);
   xhr.timeout = this.timeoutMs;
-  if (this.token) xhr.setRequestHeader('authorization', 'Bearer ' + this.token);
+  var isTokenCall = path === '/oauth/token';
+  if (this.key) {
+    // The token endpoint takes a proof without a token hash; everything else is bound to the token.
+    var bound = isTokenCall ? null : this.token;
+    xhr.setRequestHeader('dpop', DPoP.proof(this.key, method, this.base + path.split('?')[0], bound));
+    if (bound) xhr.setRequestHeader('authorization', 'DPoP ' + bound);
+  } else if (this.token && !isTokenCall) {
+    xhr.setRequestHeader('authorization', 'Bearer ' + this.token);
+  }
   xhr.setRequestHeader('x-t3-orchestration-protocol', PROTOCOL);
   for (var h in headers || {}) xhr.setRequestHeader(h, headers[h]);
   xhr.onload = function () {
@@ -103,13 +162,17 @@ T3.prototype.request = function (method, path, body, headers, cb) {
     err.auth = xhr.status === 401 || (json && json.code === 'auth_invalid');
     finish(err, json, xhr.status);
   };
-  xhr.onerror = function () { finish(new Error('Can\'t reach ' + self.base)); };
-  xhr.ontimeout = function () { finish(new Error('Timed out reaching T3')); };
+  xhr.onerror = function () { finish(new Error(T3.UNREACHABLE)); };
+  xhr.ontimeout = function () { finish(new Error(T3.UNREACHABLE)); };
   xhr.send(body || null);
 };
 
+T3.UNREACHABLE = 'Can\'t reach your computer. Is it awake, with T3 Code running and T3 Connect on?';
+
 function describeError(status, json) {
   if (status === 401) return 'Pairing expired. Pair again in settings.';
+  // The T3 Connect relay answers for the computer when the computer is offline.
+  if (status === 502 || status === 503 || status === 504 || status === 530) return T3.UNREACHABLE;
   if (json && json.reason) return 'T3: ' + json.reason;
   if (json && json.message) return 'T3: ' + json.message;
   return 'T3 error ' + status;
@@ -134,7 +197,8 @@ T3.prototype.pair = function (code, label, cb) {
     }
     if (!json || !json.access_token) return cb(new Error('No token in pairing reply'));
     self.token = json.access_token;
-    cb(null, { token: json.access_token, expiresAt: jwtExpiryMs(json.access_token) });
+    self.expiresAt = jwtExpiryMs(json.access_token);
+    cb(null, { token: json.access_token, expiresAt: self.expiresAt, bound: json.token_type === 'DPoP' });
   });
 };
 
@@ -219,9 +283,13 @@ T3.prototype.rpc = function (tag, payload, cb) {
     if (!json || !json.ticket) return cb(new Error('No WebSocket ticket'));
     var url = self.base.replace(/^http/i, 'ws') + '/ws?wsTicket=' + encodeURIComponent(json.ticket) +
       '&orchestrationProtocol=' + PROTOCOL + '&clientSurface=mobile&clientDeviceType=phone';
+    if (self.key) {
+      // Browsers can't set headers on a WebSocket, so T3 takes the proof as a query parameter.
+      url += '&dpop=' + encodeURIComponent(DPoP.proof(self.key, 'GET', url.split('?')[0].replace(/^ws/i, 'http'), json.ticket));
+    }
     var ws;
     var done = false;
-    var timer = setTimeout(function () { finish(new Error('T3 did not answer')); }, self.timeoutMs);
+    var timer = setTimeout(function () { finish(new Error('Your computer didn\'t answer. Try again.')); }, self.timeoutMs);
     function finish(e, v) {
       if (done) return;
       done = true;
@@ -249,8 +317,8 @@ T3.prototype.rpc = function (tag, payload, cb) {
         return finish(new Error(rpcFailure(m.exit)));
       }
     };
-    ws.onerror = function () { finish(new Error('WebSocket to T3 failed')); };
-    ws.onclose = function () { finish(new Error('T3 closed the connection')); };
+    ws.onerror = function () { finish(new Error('Couldn\'t send that to your computer. Try again.')); };
+    ws.onclose = function () { finish(new Error('Your computer closed the connection. Try again.')); };
   });
 };
 
@@ -414,4 +482,5 @@ function truncateUtf8(s, max) {
 }
 T3.truncateUtf8 = truncateUtf8;
 
+T3.DPoP = DPoP;
 module.exports = T3;
