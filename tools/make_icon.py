@@ -55,7 +55,7 @@ def main():
     if len(sys.argv) >= 3 and sys.argv[1] == '--store':
         out = sys.argv[2]
         os.makedirs(out, exist_ok=True)
-        for size in (48, 144):
+        for size in (80, 144):
             draw(size, scale=8).save(os.path.join(out, 'icon_%d.png' % size))
         print('wrote', out)
     else:
