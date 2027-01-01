@@ -4,7 +4,7 @@
 
 **[Get it on the Pebble Appstore](https://apps.repebble.com/e8fcca5500f24eb99a5dcda1)**
 
-Hench is a watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that shows your T3 Code threads and lets you answer them.
+Hench is a watch app for Pebble watches that shows your T3 Code threads and lets you answer them. It runs on every Pebble: Pebble Time 2 (emery) and Round 2 (gabbro) with touch, Pebble 2 Duo (flint), Pebble 2 (diorite), Pebble Time and Time Steel (basalt), Time Round (chalk), and the original Pebble and Pebble Steel (aplite).
 
 | | Thread list | Needs approval | Reply menu | Finished thread |
 | --- | --- | --- | --- | --- |
@@ -16,9 +16,10 @@ Hench is a watch app for Pebble Time 2 (emery) and Pebble Round 2 (gabbro) that 
 - **Thread list**: threads that need you come first, then running ones, then the most recent. Each row shows its state (working, needs you, done, failed) and how long ago it changed. The list refreshes every 5 s while the app is open, and the "ago" times tick over each minute. An open thread reloads its reply when it changes and every 10 s while it works. The watch buzzes when a thread finishes (one pulse) or starts waiting on you (two pulses).
 - **Thread view**: the agent's latest reply, cleaned up for the watch's fonts.
 - **Replies**: dictate a reply or pick a canned one. Busy threads queue it as their next turn. Pending approvals get Approve and Deny. Running threads get Stop.
-- **New chat**: on the thread list, swipe left (or hold Select). Pick a project if you have more than one, dictate the first message, and the new thread opens. It uses the project's default model, or the model and access mode of the latest chat you started there.
+- **New chat**: on the thread list, swipe left (or hold Select). Watches without touch have a **+ New chat** row at the top of the list. Pick a project if you have more than one, dictate the first message, and the new thread opens. It uses the project's default model, or the model and access mode of the latest chat you started there.
 - **Touch**: drag to scroll, tap a row to open it, swipe right to go back, swipe left for a new chat on the list (the **+** tab on the list's right edge is a reminder; select on other screens), and tap a thread's text to reply. The buttons still work. Needs Touch turned on in the watch's settings.
 - **Larger text**: a switch on the settings page.
+- **Older watches**: black-and-white watches mark threads that need you with a filled dot and running ones with a ring. The original Pebble and Pebble Steel (aplite) have no microphone, so they reply with the canned replies and can't start new chats; they also keep 10 threads and a shorter reply, to fit their memory.
 - **Plain-language problems**: the watch says when it can't reach your phone (Bluetooth off, Pebble app closed) or your computer (asleep, T3 Code or T3 Connect off).
 - **Quick Launch**: on the watch, Settings > Quick Launch can open Hench from a long press of a button.
 

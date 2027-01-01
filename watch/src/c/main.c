@@ -13,12 +13,37 @@ enum {
 enum { ST_IDLE, ST_WORKING, ST_WAITING, ST_DONE, ST_FAILED, ST_STOPPED };
 enum { PEND_NONE, PEND_APPROVAL, PEND_QUESTION, PEND_SIGNIN };
 
+// Touch: only the Pebble Time 2 and Round 2 have a touchscreen.
+#if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
+#define HAS_TOUCH 1
+#else
+#define HAS_TOUCH 0
+#endif
+// Button-only watches with a microphone get a "New chat" row at the top of the list.
+#if !HAS_TOUCH && defined(PBL_MICROPHONE)
+#define NEW_CHAT_ROW 1
+#else
+#define NEW_CHAT_ROW 0
+#endif
+
+// Aplite (original Pebble, Steel) has 24 KB for the app: smaller lists and replies.
+// The phone side sends no more than these (see src/pkjs/index.js).
+#ifdef PBL_PLATFORM_APLITE
+#define MAX_THREADS 10
+#define TEXT_LEN 1024
+#define MAX_PROJECTS 8
+#define INBOX_SIZE 1280
+#define OUTBOX_SIZE 384   // no dictation: only short canned replies go out
+#else
 #define MAX_THREADS 20
+#define TEXT_LEN 2048
+#define MAX_PROJECTS 12
+#define INBOX_SIZE 4096
+#define OUTBOX_SIZE 1024
+#endif
 #define ID_LEN 48
 #define TITLE_LEN 64
-#define TEXT_LEN 2048
 #define MSG_LEN 160
-#define MAX_PROJECTS 12
 #define PROJ_TITLE_LEN 32
 
 typedef struct {
@@ -63,7 +88,9 @@ static char s_toast_text[MSG_LEN];
 static Window *s_reply_window;
 static MenuLayer *s_reply_menu;
 static DictationSession *s_dictation;
+#if defined(PBL_MICROPHONE)
 static bool s_dictating_new;   // the dictation is a new chat's first message, not a reply
+#endif
 
 // New chat: pick a project (if there are several), dictate, and the thread opens.
 typedef struct { char id[ID_LEN]; char title[PROJ_TITLE_LEN]; } Project;
@@ -78,7 +105,11 @@ static MenuLayer *s_new_menu;
 
 // Touch: the system lists scroll, tap and swipe right = back; we add swipe left = select.
 typedef enum { TW_LIST, TW_DETAIL, TW_REPLY, TW_NEW } TouchWin;
+#if HAS_TOUCH
 static void touch_attach(Window *window, TouchWin which);
+#else
+#define touch_attach(window, which)
+#endif
 
 // --- helpers ---
 static const char *state_label(uint8_t state, uint8_t pending) {
@@ -93,8 +124,8 @@ static const char *state_label(uint8_t state, uint8_t pending) {
   }
 }
 
-static GColor state_color(uint8_t state) {
 #ifdef PBL_COLOR
+static GColor state_color(uint8_t state) {
   switch (state) {
     case ST_WORKING: return GColorVividCerulean;
     case ST_WAITING: return GColorChromeYellow;
@@ -102,10 +133,8 @@ static GColor state_color(uint8_t state) {
     case ST_FAILED: return GColorRed;
     default: return GColorLightGray;
   }
-#else
-  return GColorWhite;
-#endif
 }
+#endif
 
 static void format_ago(int32_t secs, char *buf, size_t n) {
   if (secs < 60) snprintf(buf, n, "now");
@@ -290,6 +319,7 @@ static void send_reply_text(const char *text) {
   send_cmd(CMD_SEND, s_detail.id, text);
 }
 
+#if defined(PBL_MICROPHONE)
 static void new_dictation_done(DictationSessionStatus status, char *text);
 
 static void dictation_done(DictationSession *session, DictationSessionStatus status, char *text, void *ctx) {
@@ -304,6 +334,7 @@ static void dictation_done(DictationSession *session, DictationSessionStatus sta
     toast("Dictation failed", 2500);
   }
 }
+#endif
 
 static void reply_select(MenuLayer *m, MenuIndex *idx, void *ctx) {
   ReplyItem item = s_reply_items[idx->row];
@@ -387,6 +418,7 @@ static void new_dictate(int project) {
   new_show(NEW_MESSAGE, "Dictation isn't available on this watch.");
 }
 
+#if defined(PBL_MICROPHONE)
 static void new_dictation_done(DictationSessionStatus status, char *text) {
   if (!new_open()) return;
   if (status == DictationSessionStatusSuccess && text && text[0]) {
@@ -398,6 +430,7 @@ static void new_dictation_done(DictationSessionStatus status, char *text) {
     new_show(NEW_PICK, NULL);
   }
 }
+#endif
 
 static bool new_picking(void) { return s_new_state == NEW_PICK && s_project_count > 0; }
 
@@ -481,18 +514,24 @@ static void new_window_push(void) {
 }
 
 // --- thread list ---
+// 1 when the list starts with a "New chat" row (button-only watches with a microphone).
+static int new_row(void) { return NEW_CHAT_ROW && s_count > 0 ? 1 : 0; }
+
 static uint16_t list_rows(MenuLayer *m, uint16_t section, void *ctx) {
-  return s_count > 0 ? s_count : 1;
+  return s_count > 0 ? s_count + new_row() : 1;
 }
 
 static int16_t list_height(MenuLayer *m, MenuIndex *idx, void *ctx) {
+  if (new_row() && idx->row == 0) return PBL_IF_ROUND_ELSE(menu_layer_is_index_selected(m, idx) ? 44 : 34, s_big ? 36 : 30);
   if (s_count == 0) return PBL_IF_ROUND_ELSE(s_big ? 160 : 120, s_big ? 150 : 110);
   return PBL_IF_ROUND_ELSE(menu_layer_is_index_selected(m, idx) ? 64 : 44, s_big ? 60 : 46);
 }
 
 // A small "+" tab peeking in from the right edge: the new-chat panel you pull in with a swipe left.
 static Layer *s_tab_layer;
+#define TAB_ROOM (HAS_TOUCH ? 40 : 26)   // text width the tab (or the right margin) takes
 
+#if HAS_TOUCH
 static void tab_update(Layer *layer, GContext *ctx) {
   GRect b = layer_get_bounds(layer);
   graphics_context_set_fill_color(ctx, PBL_IF_COLOR_ELSE(GColorDarkGray, GColorBlack));
@@ -503,9 +542,34 @@ static void tab_update(Layer *layer, GContext *ctx) {
   graphics_draw_line(ctx, GPoint(cx - 4, cy), GPoint(cx + 4, cy));
   graphics_draw_line(ctx, GPoint(cx, cy - 4), GPoint(cx, cy + 4));
 }
+#endif
 
 static void tab_refresh(void) {
   if (s_tab_layer) layer_set_hidden(s_tab_layer, s_count == 0);
+}
+
+// The status mark left of a title. Color watches: a colored dot. Black and white: a filled
+// dot when the thread needs you, a ring while it works, nothing otherwise (the text says it).
+static void draw_status_mark(GContext *ctx, GPoint c, uint8_t state, bool selected) {
+#ifdef PBL_COLOR
+  graphics_context_set_fill_color(ctx, state_color(state));
+  graphics_fill_circle(ctx, c, 5);
+  if (selected) {
+    graphics_context_set_stroke_color(ctx, GColorWhite);
+    graphics_draw_circle(ctx, c, 6);
+  }
+#else
+  GColor fg = selected ? GColorWhite : GColorBlack;
+  if (state == ST_WAITING) {
+    graphics_context_set_fill_color(ctx, fg);
+    graphics_fill_circle(ctx, c, 5);
+  } else if (state == ST_WORKING) {
+    graphics_context_set_stroke_color(ctx, fg);
+    graphics_context_set_stroke_width(ctx, 1);
+    graphics_draw_circle(ctx, c, 5);
+    graphics_draw_circle(ctx, c, 4);
+  }
+#endif
 }
 
 static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *data) {
@@ -516,7 +580,13 @@ static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *da
                        GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
     return;
   }
-  const Thread *t = &s_threads[idx->row];
+  if (new_row() && idx->row == 0) {
+    graphics_draw_text(ctx, "+ New chat", F_TITLE,
+                       GRect(PBL_IF_ROUND_ELSE(0, 8), (b.size.h - (s_big ? 30 : 22)) / 2 - 3, b.size.w - PBL_IF_ROUND_ELSE(0, 16), 30),
+                       GTextOverflowModeTrailingEllipsis, PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft), NULL);
+    return;
+  }
+  const Thread *t = &s_threads[idx->row - new_row()];
   char sub[40], ago[8];
   format_ago(t->updated > 0 ? (int32_t)time(NULL) - t->updated : 0, ago, sizeof(ago));
   if (t->state == ST_WORKING || t->state == ST_WAITING) {
@@ -538,12 +608,7 @@ static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *da
   int16_t x0 = (b.size.w - (dot + gap + tw)) / 2;
   int16_t ty = selected ? 4 : (b.size.h - lh) / 2 - 2;
   GPoint c = GPoint(x0 + dot / 2, ty + lh / 2 + 3);
-  graphics_context_set_fill_color(ctx, state_color(t->state));
-  graphics_fill_circle(ctx, c, 5);
-  if (selected) {
-    graphics_context_set_stroke_color(ctx, GColorWhite);
-    graphics_draw_circle(ctx, c, 6);
-  }
+  draw_status_mark(ctx, c, t->state, selected);
   graphics_draw_text(ctx, t->title, tf, GRect(x0 + dot + gap, ty, tw + 2, lh),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   if (selected) {
@@ -552,17 +617,12 @@ static void list_draw(GContext *ctx, const Layer *cell, MenuIndex *idx, void *da
   }
 #else
   bool selected = menu_cell_layer_is_highlighted(cell);
-  graphics_context_set_fill_color(ctx, state_color(t->state));
   int16_t cy = s_big ? 19 : 15;
-  graphics_fill_circle(ctx, GPoint(11, cy), 5);
-  if (selected) {
-    graphics_context_set_stroke_color(ctx, GColorWhite);
-    graphics_draw_circle(ctx, GPoint(11, cy), 6);
-  }
+  draw_status_mark(ctx, GPoint(11, cy), t->state, selected);
   graphics_draw_text(ctx, t->title, F_TITLE,
-                     GRect(22, 2, b.size.w - 40, s_big ? 30 : 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+                     GRect(22, 2, b.size.w - TAB_ROOM, s_big ? 30 : 22), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
   graphics_draw_text(ctx, sub, F_SUB,
-                     GRect(22, s_big ? 32 : 24, b.size.w - 40, s_big ? 24 : 18), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+                     GRect(22, s_big ? 32 : 24, b.size.w - TAB_ROOM, s_big ? 24 : 18), GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 #endif
 }
 
@@ -573,11 +633,17 @@ static void list_select(MenuLayer *m, MenuIndex *idx, void *ctx) {
     send_cmd(CMD_LIST, NULL, NULL);
     return;
   }
-  detail_window_push(&s_threads[idx->row]);
+  if (new_row() && idx->row == 0) {
+    new_window_push();
+    return;
+  }
+  detail_window_push(&s_threads[idx->row - new_row()]);
 }
 
 static void list_long_select(MenuLayer *m, MenuIndex *idx, void *ctx) {
-  new_window_push();
+#if defined(PBL_MICROPHONE)
+  new_window_push();   // a new chat starts with a dictated message
+#endif
 }
 
 static void list_load(Window *window) {
@@ -596,22 +662,25 @@ static void list_load(Window *window) {
 #endif
   menu_layer_set_click_config_onto_window(s_list_menu, window);
   layer_add_child(root, menu_layer_get_layer(s_list_menu));
+#if HAS_TOUCH
   GRect rb = layer_get_bounds(root);
   int16_t tw = 15, th = 44;
   s_tab_layer = layer_create(GRect(rb.size.w - tw, (rb.size.h - th) / 2, tw, th));
   layer_set_update_proc(s_tab_layer, tab_update);
   layer_add_child(root, s_tab_layer);
   tab_refresh();
+#endif
   touch_attach(window, TW_LIST);
 }
 
 static void list_unload(Window *window) {
-  layer_destroy(s_tab_layer);
+  if (s_tab_layer) layer_destroy(s_tab_layer);
   s_tab_layer = NULL;
   menu_layer_destroy(s_list_menu);
   s_list_menu = NULL;
 }
 
+#if HAS_TOUCH
 // --- touch ---
 // The app opts in to touch navigation (init). The system's MenuLayer and ScrollLayer then handle
 // scrolling (with fling), tapping a row, and swipe right = back on their own. We add only what
@@ -660,6 +729,7 @@ static void touch_attach(Window *window, TouchWin which) {
     window_attach_recognizer(window, tap);
   }
 }
+#endif
 
 // --- periodic refresh ---
 static bool detail_open(void) {
@@ -697,8 +767,10 @@ static void on_list_end(int vibe) {
   char selected_id[ID_LEN] = "";
   if (s_list_menu && s_count > 0) {
     MenuIndex sel = menu_layer_get_selected_index(s_list_menu);
-    if (sel.row < s_count) strncpy(selected_id, s_threads[sel.row].id, ID_LEN - 1);
+    int row = sel.row - new_row();
+    if (row >= 0 && row < s_count) strncpy(selected_id, s_threads[row].id, ID_LEN - 1);
   }
+  bool first = s_count == 0;
   memcpy(s_threads, s_incoming, sizeof(Thread) * s_incoming_count);
   s_count = s_incoming_count;
   tab_refresh();
@@ -706,9 +778,11 @@ static void on_list_end(int vibe) {
   if (s_count == 0) snprintf(s_message, sizeof(s_message), "No threads yet.");
   if (s_list_menu) {
     menu_layer_reload_data(s_list_menu);
+    // Start on the first thread, not the "New chat" row.
+    if (first && new_row()) menu_layer_set_selected_index(s_list_menu, (MenuIndex){ 0, 1 }, MenuRowAlignCenter, false);
     for (int i = 0; i < s_count && selected_id[0]; i++) {
       if (strcmp(s_threads[i].id, selected_id) == 0) {
-        menu_layer_set_selected_index(s_list_menu, (MenuIndex){ 0, i }, MenuRowAlignCenter, false);
+        menu_layer_set_selected_index(s_list_menu, (MenuIndex){ 0, i + new_row() }, MenuRowAlignCenter, false);
         break;
       }
     }
@@ -870,9 +944,11 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
 
 static void init(void) {
   app_message_register_inbox_received(inbox_received);
-  app_message_open(4096, 1024);
+  app_message_open(INBOX_SIZE, OUTBOX_SIZE);
+#if HAS_TOUCH
   // Without this the firmware delivers no touch to third-party apps at all.
   app_touch_navigation_enable(true);
+#endif
   s_big = persist_exists(PERSIST_BIG) && persist_read_bool(PERSIST_BIG);
   connection_service_subscribe((ConnectionHandlers){ .pebble_app_connection_handler = phone_connection });
   if (!connection_service_peek_pebble_app_connection()) snprintf(s_message, sizeof(s_message), MSG_NO_PHONE);

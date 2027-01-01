@@ -11,10 +11,21 @@ var CMD = {
   PROJ_BEGIN: 16, PROJ: 17, PROJ_END: 18, CREATED: 19, PREFS: 20
 };
 var WARN_DAYS = 3;
+// Aplite (original Pebble, Steel) has little memory: the watch keeps fewer threads and a shorter reply.
+// Set in setLimits() once the watch is known.
 var MAX_THREADS = 20;
 var MAX_PROJECTS = 12;
 var POLL_MS = 5000;
 var DETAIL_BYTES = 1800;
+
+function setLimits() {
+  var aplite = false;
+  try { var w = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo(); aplite = !!(w && w.platform === 'aplite'); }
+  catch (e) { /* older app: assume a newer watch */ }
+  MAX_THREADS = aplite ? 10 : 20;
+  MAX_PROJECTS = aplite ? 8 : 12;
+  DETAIL_BYTES = aplite ? 900 : 1800;
+}
 
 var client = null;
 var threads = {};          // id -> last thread summary from listThreads
@@ -245,6 +256,7 @@ function newChat(projectId, text) {
 }
 
 Pebble.addEventListener('ready', function () {
+  setLimits();
   sendPrefs();
   makeClient();
   refreshList(true);
