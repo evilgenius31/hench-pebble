@@ -169,6 +169,22 @@ T3.prototype.rawRequest = function (method, path, body, headers, cb) {
 
 T3.UNREACHABLE = 'Can\'t reach your computer. Is it awake, with T3 Code running and T3 Connect on?';
 
+// The Pebble app's permission for reaching a server (manifest version 2): "LocalNetwork" for a
+// LAN, loopback or tailnet (100.64/10) address, else "Internet/<host>". Mirrors the phone app's rules.
+T3.permissionFor = function (url) {
+  var m = /^[a-z]+:\/\/(\[[^\]]+\]|[^\/:?#]+)/i.exec(String(url || ''));
+  if (!m) return null;
+  var host = m[1].replace(/^\[|\]$/g, '').toLowerCase().replace(/\.$/, '');
+  if (host === 'localhost' || /\.(localhost|local|home\.arpa|internal)$/.test(host)) return 'LocalNetwork';
+  if (host.indexOf(':') >= 0) return /^(::1?$|f[cd]|fe[89ab])/.test(host) ? 'LocalNetwork' : 'Internet/' + host;
+  var q = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+  if (!q) return 'Internet/' + host;
+  var a = +q[1], b = +q[2];
+  var local = a === 10 || a === 127 || a === 0 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  return local ? 'LocalNetwork' : 'Internet/' + host;
+};
+
 function describeError(status, json) {
   if (status === 401) return 'Pairing expired. Pair again in settings.';
   // The T3 Connect relay answers for the computer when the computer is offline.

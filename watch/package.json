@@ -1,7 +1,7 @@
 {
   "name": "t3-pebble",
   "author": "evilgenius31",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "keywords": [
     "pebble-app"
   ],
@@ -48,6 +48,18 @@
           "menuIcon": true
         }
       ]
-    }
+    },
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "reason": "To reach T3 Code on your computer, at whatever address you pair with (such as T3 Connect).",
+        "required": true
+      },
+      {
+        "name": "LocalNetwork",
+        "reason": "To reach T3 Code at a home network or tailnet address, if you pair with one.",
+        "required": false
+      }
+    ]
   }
 }

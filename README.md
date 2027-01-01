@@ -21,6 +21,7 @@ Hench is a watch app for Pebble watches that shows your T3 Code threads and lets
 - **Larger text**: a switch on the settings page.
 - **Older watches**: black-and-white watches mark threads that need you with a filled dot and running ones with a ring. The original Pebble and Pebble Steel (aplite) have no microphone, so they reply with the canned replies and can't start new chats; they also keep 10 threads and a shorter reply, to fit their memory.
 - **Plain-language problems**: the watch says when it can't reach your phone (Bluetooth off, Pebble app closed) or your computer (asleep, T3 Code or T3 Connect off).
+- **Permissions**: the Pebble app (2.0 and later) asks before an app uses the network. Hench asks for **Internet**, to reach T3 Code at whatever address you pair with, and, only if you pair with a home network or tailnet address (such as `192.168.x.x` or `100.x.x.x`), **Local network**. If one is turned off, the watch says so instead of "can't reach your computer".
 - **Quick Launch**: on the watch, Settings > Quick Launch can open Hench from a long press of a button.
 
 There is no extra server. The phone half (PebbleKit JS in the Core app) talks to T3 Code directly, the same way T3's mobile app does. It works anywhere when T3 Connect is on, because the tunnel gives your computer an HTTPS address.
@@ -55,7 +56,7 @@ None of this is a documented public API. It was read from T3 Code 0.1.16 (orches
 ## Build and test
 
 ```sh
-# WSL, Pebble SDK 4.33.1
+# WSL, Pebble SDK 4.44 or later (needed for the permissions in package.json)
 MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash /mnt/c/Projects/t3-pebble/tools/build.sh   # -> builds/hench.pbw
 
 # The phone client against a live server (validates commands on a made-up thread id; sends nothing real)

@@ -105,7 +105,29 @@ function needClient() {
 
 function handleAuthError(err) {
   if (err && err.auth) forgetPairing();
-  showError(err ? err.message : 'Unknown error');
+  var message = err ? err.message : 'Unknown error';
+  if (message !== T3.UNREACHABLE) return showError(message);
+  // Maybe the Pebble app, not the network, is stopping us: say so.
+  checkPermission(function (blocked) { showError(blocked || message); });
+}
+
+// The Pebble app (2.0 and later) asks before an app reaches the internet or the local network.
+// Calls back with a message when that is what stops Hench from reaching the server, else null.
+function checkPermission(done) {
+  var perms = typeof Pebble !== 'undefined' && Pebble.permissions;
+  var key = T3.permissionFor(settings().url);
+  if (!perms || typeof perms.query !== 'function' || !key) return done(null);
+  var what = key === 'LocalNetwork' ? 'your local network' : 'the internet';
+  var answered = false;
+  function once(msg) { if (!answered) { answered = true; done(msg); } }
+  setTimeout(function () { once(null); }, 3000);
+  try {
+    perms.query(key).then(function (state) {
+      if (state === 'prompt') once('Allow Hench to use ' + what + ': the Pebble app on your phone is asking.');
+      else if (state === 'denied') once('Hench isn\'t allowed to use ' + what + '. Allow it in the Pebble app, under Hench\'s permissions.');
+      else once(null);
+    }, function () { once(null); });
+  } catch (e) { once(null); }
 }
 
 // Older pairings (bearer tokens) still expire after 30 days: warn once per launch near the end.
